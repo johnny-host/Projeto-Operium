@@ -3,6 +3,7 @@ from contextlib import closing
 from pathlib import Path
 import json
 import sqlite3
+from ponto_dados import preparar_legado, salvar_ponto, carregar_ponto
 
 PASTA = Path(__file__).resolve().parent
 ARQUIVO = PASTA / "dados" / "operium.db"
@@ -42,15 +43,15 @@ def conferir_banco(conexao):
 
 def gravar_registros(conexao, dados):
     # A transação substitui o retrato em memória sem deixar gravação pela metade.
-    for tabela in ('ajustes_escala', 'jornadas', 'marcacoes', 'escalas', 'contratos', 'funcionarios', 'administradores', 'regras'):
+    for tabela in ('ajustes_escala', 'jornadas', 'escalas', 'regras'):
         conexao.execute(f"DELETE FROM {tabela}")
     for admin in dados['admins']:
-        inserir(conexao, 'administradores', {'usuario': admin['usuario'], 'senha': json_texto(admin['senha'])})
+        conexao.execute('INSERT INTO administradores (usuario, senha) VALUES (?, ?) ON CONFLICT(usuario) DO UPDATE SET senha=excluded.senha', (admin['usuario'], json_texto(admin['senha'])))
     for funcionario in dados['funcionarios']:
         campos = {chave: funcionario[chave] for chave in ('id', 'nome', 'cpf', 'data_nascimento', 'status')}
         campos['senha'] = json_texto(funcionario['senha']) if funcionario.get('senha') else None
-        inserir(conexao, 'funcionarios', campos)
-        inserir(conexao, 'contratos', {'funcionario_id': funcionario['id'], **funcionario['contrato']})
+        atualizar_cadastro(conexao, 'funcionarios', campos, 'id')
+        atualizar_cadastro(conexao, 'contratos', {'funcionario_id': funcionario['id'], **funcionario['contrato']}, 'funcionario_id')
         for escala in funcionario.get('escalas', []):
             campos = {chave: escala[chave] for chave in ('inicio', 'fim', 'tipo', 'empresa', 'categoria', 'carga_semanal')}
             configuracao = {chave: escala[chave] for chave in ('dias', 'turno') if chave in escala}
@@ -61,8 +62,9 @@ def gravar_registros(conexao, dados):
                 inserir(conexao, 'ajustes_escala', campos)
         for jornada in funcionario.get('jornadas', []):
             inserir(conexao, 'jornadas', {'funcionario_id': funcionario['id'], **jornada})
-        for marcacao in funcionario.get('marcacoes', []):
-            inserir(conexao, 'marcacoes', {'funcionario_id': funcionario['id'], **marcacao})
+        preparar_legado(funcionario)
+        salvar_ponto(conexao, funcionario)
+    conexao.execute('INSERT OR IGNORE INTO ponto_migracao (id) VALUES (1)')
     for regra in dados['regras']:
         campos = {chave: regra[chave] for chave in ('versao', 'empresa', 'categoria', 'inicio', 'fim', 'fonte')}
         parametros = {chave: valor for chave, valor in regra.items() if chave not in campos}
@@ -73,6 +75,8 @@ def gravar_registros(conexao, dados):
 def salvar_dados(dados, caminho=ARQUIVO):
     if dados.get('versao') != 1:
         raise ValueError('Versão dos dados não reconhecida.')
+    if len({f['id'] for f in dados['funcionarios']}) != len(dados['funcionarios']):
+        raise sqlite3.IntegrityError('ID de funcionário repetido.')
     caminho = Path(caminho)
     caminho.parent.mkdir(parents=True, exist_ok=True)
     novo = not caminho.exists()
@@ -112,6 +116,9 @@ def carregar_dados(caminho=ARQUIVO):
     dados = dados_vazios()
     with closing(conectar(caminho)) as conexao:
         conferir_banco(conexao)
+        ponto_novo = conexao.execute("SELECT 1 FROM sqlite_master WHERE name='ponto_originais'").fetchone()
+        if ponto_novo:
+            ponto_novo = conexao.execute('SELECT 1 FROM ponto_migracao').fetchone()
         tem_marcacoes = conexao.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'marcacoes'").fetchone()
         for linha in conexao.execute('SELECT * FROM administradores ORDER BY rowid'):
             dados['admins'].append({'usuario': linha['usuario'], 'senha': json.loads(linha['senha'])})
@@ -141,14 +148,24 @@ def carregar_dados(caminho=ARQUIVO):
                 jornada = dict(linha_jornada)
                 del jornada['id'], jornada['funcionario_id']
                 funcionario.setdefault('jornadas', []).append(jornada)
-            if tem_marcacoes:
+            if ponto_novo:
+                carregar_ponto(conexao, funcionario)
+            if tem_marcacoes and not ponto_novo:
                 for linha_marcacao in conexao.execute('SELECT * FROM marcacoes WHERE funcionario_id = ? ORDER BY id', (funcionario['id'],)):
                     marcacao = dict(linha_marcacao)
                     del marcacao['id'], marcacao['funcionario_id']
                     funcionario.setdefault('marcacoes', []).append(marcacao)
+            preparar_legado(funcionario)
             dados['funcionarios'].append(funcionario)
         for linha in conexao.execute('SELECT * FROM regras ORDER BY versao'):
             regra = dict(linha)
             regra.update(json.loads(regra.pop('parametros')))
             dados['regras'].append(regra)
     return dados
+
+
+def atualizar_cadastro(conexao, tabela, valores, chave):
+    colunas = ', '.join(valores)
+    marcadores = ', '.join('?' for _ in valores)
+    atualizar = ', '.join(f'{c}=excluded.{c}' for c in valores if c != chave)
+    conexao.execute(f'INSERT INTO {tabela} ({colunas}) VALUES ({marcadores}) ON CONFLICT({chave}) DO UPDATE SET {atualizar}', list(valores.values()))

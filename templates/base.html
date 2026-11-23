@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{% block titulo %}Operium{% endblock %} · Gestão de pessoas</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}"></head>
+<body>
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ session.get('csrf','') }}">{% endmacro %}
+{% if g.usuario %}
+<aside class="sidebar"><a class="brand" href="{{ url_for('inicio') }}"><span class="brand-icon">O</span> operium<span class="brand-dot">.</span></a><p class="nav-label">ESPAÇO DE TRABALHO</p>
+<nav><a href="{{ url_for('inicio') }}">Visão geral <span>↗</span></a>
+{% if g.perfil=='administrador' %}<a href="{{ url_for('funcionarios') }}">Funcionários</a><a href="{{ url_for('gestao',acao=8) }}">Escalas</a><a href="{{ url_for('gestao',acao=11) }}">Regras e vigências</a><a href="{{ url_for('funcionarios',acao=17) }}">Consultar ponto</a>
+{% else %}<a href="{{ url_for('detalhe',identificador=g.usuario.id) }}">Meus dados</a><a href="{{ url_for('escala',identificador=g.usuario.id) }}">Minha escala</a><a href="{{ url_for('ponto',identificador=g.usuario.id) }}">Meu ponto</a>{% endif %}</nav>
+<div class="sidebar-bottom"><span class="avatar">{{ (g.usuario.usuario if g.perfil=='administrador' else g.usuario.nome)[:1] }}</span><div><strong>{{ g.usuario.usuario if g.perfil=='administrador' else g.usuario.nome }}</strong><small>{{ 'Administrador' if g.perfil=='administrador' else 'Funcionário' }}</small></div><form method="post" action="{{ url_for('sair') }}">{{ csrf() }}<button class="logout" title="Sair">↪</button></form></div></aside>
+{% endif %}
+<main class="{{ 'workspace' if g.usuario else 'public' }}">
+{% if g.usuario %}<header class="topbar"><span>Operium / Seu espaço de gestão</span><span class="tag">{{ 'ADMINISTRADOR' if g.perfil=='administrador' else 'FUNCIONÁRIO' }}</span></header>{% endif %}
+<div class="{{ 'content' if g.usuario else '' }}">
+{% for categoria,mensagem in get_flashed_messages(with_categories=true) %}<div role="alert" class="alert {{ categoria }}">{{ mensagem }}</div>{% endfor %}
+{% block conteudo %}{% endblock %}
+</div></main><script src="{{ url_for('static',filename='interface.js') }}" defer></script></body></html>

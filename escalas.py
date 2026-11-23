@@ -43,8 +43,8 @@ def cadastrar_escala(funcionarios):
     inicio, fim = ler_periodo()
     escala = {
         "inicio": inicio, "fim": fim, "tipo": tipo,
-        "empresa": ler_validado("Empresa das regras: ", validar_nome).casefold(),
-        "categoria": ler_validado("Categoria das regras: ", validar_nome).casefold(),
+        "empresa": ler_validado("Empresa: ", validar_nome).casefold(),
+        "categoria": ler_validado("Função na Empresa: ", validar_nome).casefold(),
         "carga_semanal": funcionario["contrato"]["carga"],
     }
     if tipo == "12x36":

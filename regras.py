@@ -18,6 +18,19 @@ PARAMETROS = {
 }
 
 
+TOLERANCIAS = {
+    'tolerancia_diaria': 'Tolerância da diferença diária (minutos)',
+    'tolerancia_marcacao': 'Tolerância de entrada/saída (minutos)',
+}
+
+
+def validar_tolerancia(valor):
+    numero = validar_parametro(str(valor))
+    if numero > 60 or not numero.is_integer():
+        raise ValueError('A tolerância deve ser um número inteiro de 0 a 60 minutos.')
+    return int(numero)
+
+
 def validar_parametro(valor):
     try:
         numero = float(valor.replace(",", "."))
@@ -35,16 +48,18 @@ def validar_regra(regras, regra):
         valor = validar_parametro(str(regra[campo]))
         if campo in ("limite_diario", "limite_semanal", "divisor") and valor == 0:
             raise ValueError(f"{PARAMETROS[campo]} deve ser maior que zero.")
+    for chave in TOLERANCIAS:
+        validar_tolerancia(regra.get(chave, 5))
     for outra in regras:
         mesmo_grupo = (outra["empresa"] == regra["empresa"] and outra["categoria"] == regra["categoria"])
         if mesmo_grupo and periodos_sobrepostos(regra["inicio"], regra["fim"], outra["inicio"], outra["fim"]):
-            raise ValueError("Já existe uma regra para esta empresa/categoria nessa vigência.")
+            raise ValueError("Já existe uma regra para esta Empresa e Função na Empresa nessa vigência.")
 
 
 def cadastrar_regra(regras):
-    print("\nInforme parâmetros da empresa/categoria. Consulte o acordo aplicável.")
+    print("\nInforme os parâmetros da Empresa e Função na Empresa. Consulte o acordo aplicável.")
     empresa = ler_validado("Empresa: ", validar_nome).casefold()
-    categoria = ler_validado("Categoria: ", validar_nome).casefold()
+    categoria = ler_validado("Função na Empresa: ", validar_nome).casefold()
     inicio, fim = ler_periodo()
     regra = {"empresa": empresa, "categoria": categoria, "inicio": inicio, "fim": fim}
     for campo, descricao in PARAMETROS.items():
@@ -55,6 +70,8 @@ def cadastrar_regra(regras):
             else:
                 regra[campo] = valor
                 break
+    for chave, descricao in TOLERANCIAS.items():
+        regra[chave] = ler_validado(descricao + ': ', validar_tolerancia)
     regra["fonte"] = ler_validado("Referência do acordo/convenção ou observação: ", validar_nome)
     regra["versao"] = len(regras) + 1
     try:
@@ -80,6 +97,8 @@ def mostrar_regra(regra):
     print(f"\nVersão {regra['versao']} | {regra['empresa']} / {regra['categoria']} | {regra['inicio']} a {regra['fim']}")
     for campo, descricao in PARAMETROS.items():
         print(f"{descricao}: {regra[campo]}")
+    for chave, descricao in TOLERANCIAS.items():
+        print(descricao + ':', regra.get(chave, 5))
     print("Referência:", regra["fonte"])
 
 

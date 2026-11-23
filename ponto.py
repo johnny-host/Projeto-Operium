@@ -1,29 +1,12 @@
-"""Ponto eletrônico (Fase 4): marcações, apuração diária e ocorrências.
+"""Ponto do protótipo: originais preservados e tratamentos separados.
 
-Escopo: registrar marcações e apurar o que foi realizado. Este módulo NÃO altera
-cadastro, escalas, regras, folha de pagamento nem banco de horas; apenas lê esses dados.
-
-Marcação (dict) — fica em funcionario["marcacoes"], como "jornadas" fica em
-funcionario["jornadas"]:
-    {
-        "data": "27/10/2026",        # DD/MM/AAAA, mesmo formato do projeto
-        "hora": "08:02",             # HH:MM
-        "tipo": "entrada" | "saida_intervalo" | "volta_intervalo" | "saida",
-        "origem": "ponto" | "manual",  # ponto = hora do sistema; manual = lançada pelo admin
-        "observacao": "",            # motivo, obrigatório quando manual
-    }
-
-Turno: sequência entrada -> [saida_intervalo -> volta_intervalo] -> saida. Pode virar a
-meia-noite e é atribuído à data da entrada (como nas escalas). Um turno aberto há 24h
-ou mais é considerado esquecido e uma nova entrada é aceita.
-
-Apuração do dia (dict devolvido por apurar_dia):
-    data, turnos, previsto_min, trabalhado_min, intervalo_min, diferenca_min (ou None),
-    extra_min, debito_min, ocorrencias (list[str]), incompleto (bool)
-
-A diferença diária é só informativa: não é acumulada nem vira saldo de banco de horas.
+Os fatos são armazenados mesmo com sequência inconsistente ou no mesmo minuto.
+A apuração sinaliza essas situações sem sobrescrever os dados coletados.
+Tolerâncias vêm da regra vigente, com padrão de 5 minutos para regras antigas.
 """
 from datetime import datetime, time, timedelta
+from ponto_dados import identificar
+from ponto_tratamento import marcacoes_efetivas, tratar, justificativa_dia
 
 from escalas import planejar_dia
 from funcionarios import obter_data_admissao, selecionar_funcionario
@@ -43,7 +26,7 @@ ROTULOS = {
 }
 ORIGENS = ("ponto", "manual")
 
-# Tipos aceitos depois de cada marcação (None = ainda não há marcações).
+# Sequência esperada para conferir inconsistências, sem impedir a coleta.
 SEGUINTES = {
     None: ("entrada",),
     "entrada": ("saida_intervalo", "saida"),
@@ -52,7 +35,7 @@ SEGUINTES = {
     "saida": ("entrada",),
 }
 LIMITE_TURNO = timedelta(hours=24)
-TOLERANCIA_MIN = 5  # diferença até este valor não gera extra/débito nem atraso
+TOLERANCIA_MIN = 5  # Compatibilidade para regras antigas sem tolerância configurada.
 
 
 # ---------- Marcações ----------
@@ -63,7 +46,7 @@ def momento(marcacao):
 
 
 def marcacoes_ordenadas(funcionario):
-    return sorted(funcionario.get("marcacoes", []), key=momento)
+    return sorted(marcacoes_efetivas(funcionario), key=momento)
 
 
 def criar_marcacao(tipo, data, hora, origem="ponto", observacao=""):
@@ -75,19 +58,9 @@ def criar_marcacao(tipo, data, hora, origem="ponto", observacao=""):
             "tipo": tipo, "origem": origem, "observacao": observacao.strip()}
 
 
-def tipos_seguintes(anterior, instante):
-    """Tipos aceitos depois da marcação `anterior` (ou None), no `instante` dado."""
-    if anterior is None:
-        return SEGUINTES[None]
-    if anterior["tipo"] != "saida" and instante - momento(anterior) >= LIMITE_TURNO:
-        return ("entrada",)  # o turno anterior ficou aberto e não bloqueia o novo
-    return SEGUINTES[anterior["tipo"]]
-
-
 def tipos_permitidos(funcionario, agora=None):
-    agora = agora or datetime.now()
-    passadas = [m for m in marcacoes_ordenadas(funcionario) if momento(m) <= agora]
-    return tipos_seguintes(passadas[-1] if passadas else None, agora)
+    # Todos os tipos ficam disponíveis: inconsistências geram alertas, não perda do fato.
+    return TIPOS
 
 
 def validar_marcacao(funcionario, marcacao, agora=None):
@@ -102,33 +75,18 @@ def validar_marcacao(funcionario, marcacao, agora=None):
     if instante.date() < obter_data_admissao(funcionario):
         raise ValueError("A marcação não pode ser anterior à admissão.")
 
-    ordenadas = marcacoes_ordenadas(funcionario)
-    if any(momento(m) == instante for m in ordenadas):
-        raise ValueError("Já existe uma marcação neste mesmo minuto.")
-    anteriores = [m for m in ordenadas if momento(m) < instante]
-    posteriores = [m for m in ordenadas if momento(m) > instante]
-
-    anterior = anteriores[-1] if anteriores else None
-    aceitos = tipos_seguintes(anterior, instante)
-    if marcacao["tipo"] not in aceitos:
-        raise ValueError("Neste ponto da sequência só é possível registrar: "
-                         + ", ".join(ROTULOS[t] for t in aceitos) + ".")
-    if posteriores:
-        proxima = posteriores[0]
-        # Intervalo esquecido é lançado em dois passos: a saída para intervalo pode ser
-        # inserida antes da volta e o dia fica sinalizado até o segundo lançamento.
-        em_dois_passos = marcacao["tipo"] == "saida_intervalo" and proxima["tipo"] == "saida"
-        if not em_dois_passos and proxima["tipo"] not in tipos_seguintes(marcacao, momento(proxima)):
-            raise ValueError("Esta marcação deixaria inconsistente a sequência já registrada depois dela.")
 
 
-def registrar_marcacao(funcionario, marcacao, agora=None):
+def registrar_marcacao(funcionario, marcacao, agora=None, responsavel=None):
     validar_marcacao(funcionario, marcacao, agora)
-    funcionario.setdefault("marcacoes", []).append(marcacao)
+    responsavel = responsavel or (f"Funcionário #{funcionario['id']}" if marcacao['origem']=='ponto' else 'Administrador no terminal')
+    identificar(marcacao, responsavel)
+    if marcacao['origem'] == 'manual':
+        tratar(funcionario,'incluir',marcacao['data'],marcacao['observacao'],responsavel,marcacao=marcacao)
+    else:
+        funcionario.setdefault('marcacoes', []).append(marcacao)
     return marcacao
 
-
-# ---------- Turnos e horas realizadas ----------
 
 
 def _minutos(inicio, fim):
@@ -145,6 +103,7 @@ def montar_turnos(marcacoes, agora=None):
     """Agrupa as marcações em turnos. Sequências incoerentes viram ocorrências."""
     agora = agora or datetime.now()
     turnos, atual = [], None
+    vistos = set()
     for marcacao in sorted(marcacoes, key=momento):
         instante, tipo = momento(marcacao), marcacao["tipo"]
         if (atual and atual["entrada"] and atual["saida"] is None
@@ -155,12 +114,19 @@ def montar_turnos(marcacoes, agora=None):
         if tipo == "entrada":
             if atual:
                 atual["abandonado"] = True
+                atual["ocorrencias"].append("Nova entrada antes de encerrar o turno anterior")
                 turnos.append(atual)
             atual = _novo_turno(instante)
         elif atual is None:
             atual = _novo_turno()
             atual["data"] = instante.date()
             atual["ocorrencias"].append(f"{ROTULOS[tipo]} sem entrada correspondente")
+        if instante in vistos:
+            atual['ocorrencias'].append('Marcações no mesmo minuto; confira os registros')
+        vistos.add(instante)
+        esperado = 'entrada' if not atual['marcacoes'] else atual['marcacoes'][-1]['tipo']
+        if atual['marcacoes'] and tipo not in SEGUINTES.get(esperado, ()):
+            atual['ocorrencias'].append('Sequência de marcações inconsistente; tratamento necessário')
         atual["marcacoes"].append(marcacao)
         if tipo == "saida_intervalo" and atual["pausa_inicio"] is None:
             atual["pausa_inicio"] = instante
@@ -190,6 +156,7 @@ def _avaliar_turno(turno, agora):
 
 def turno_completo(turno):
     return (turno["entrada"] is not None and turno["saida"] is not None
+            and not any("inconsistente" in o or "mesmo minuto" in o for o in turno["ocorrencias"])
             and (turno["pausa_inicio"] is None) == (turno["pausa_fim"] is None))
 
 
@@ -247,12 +214,17 @@ def conferir_regra(escala, regras, dia, turnos, todos, trabalhado, ocorrencias):
                 ocorrencias.append(f"Descanso de {descanso:.1f} h entre jornadas, menor que o configurado")
 
 
-def apurar_dia(funcionario, dia, regras, agora=None, tolerancia=TOLERANCIA_MIN):
+def apurar_dia(funcionario, dia, regras, agora=None, tolerancia=None):
     """Apura um dia (date) comparando as marcações com a escala planejada."""
     agora = agora or datetime.now()
-    todos = montar_turnos(funcionario.get("marcacoes", []), agora)
+    todos = montar_turnos(marcacoes_efetivas(funcionario), agora)
     turnos = [t for t in todos if t["data"] == dia]
     planejado, escala = planejar_dia(funcionario, dia)
+    regra = regra_vigente(regras, escala['empresa'], escala['categoria'], dia) if escala else None
+    tolerancia_dia = tolerancia if tolerancia is not None else (regra or {}).get('tolerancia_diaria', TOLERANCIA_MIN)
+    tolerancia_horario = tolerancia if tolerancia is not None else (regra or {}).get('tolerancia_marcacao', TOLERANCIA_MIN)
+    justificativa = justificativa_dia(funcionario, dia.strftime('%d/%m/%Y'))
+    classificacao = justificativa['classificacao'] if justificativa else 'pendente'
     previsto = minutos_trabalhados(planejado)
     trabalhado = sum(minutos_realizados(t) for t in turnos)
     ocorrencias = [o for t in turnos for o in t["ocorrencias"]]
@@ -270,24 +242,36 @@ def apurar_dia(funcionario, dia, regras, agora=None, tolerancia=TOLERANCIA_MIN):
         if planejado["status"] != "trabalho":
             ocorrencias.append(f"Marcação em dia sem trabalho previsto ({planejado['status']})")
         elif completos:
-            comparar_horarios(dia, planejado, completos, ocorrencias, tolerancia)
+            comparar_horarios(dia, planejado, completos, ocorrencias, tolerancia_horario)
         if escala is not None:
             conferir_regra(escala, regras, dia, turnos, todos, trabalhado, ocorrencias)
-        if not incompleto:
+        if not incompleto and escala is not None:
             diferenca = trabalhado - previsto
 
+    if justificativa:
+        ocorrencias.append(f"Ausência/déficit: {classificacao} — {justificativa['motivo']}")
     extra = debito = 0
-    if diferenca is not None and abs(diferenca) > tolerancia:
+    if diferenca is not None and abs(diferenca) > tolerancia_dia:
         extra, debito = max(diferenca, 0), max(-diferenca, 0)
+    if not turnos and classificacao == 'pendente':
+        debito = 0
+    if not turnos and justificativa and classificacao != 'pendente':
+        incompleto = False
+    if classificacao in ('abonada','atestado'):
+        debito = 0
+    if escala is None and turnos:
+        ocorrencias.append('Sem escala; extra e débito não calculados')
     return {
         "data": dia, "turnos": turnos, "previsto_min": previsto, "trabalhado_min": trabalhado,
         "intervalo_min": sum(minutos_intervalo(t) for t in turnos if turno_completo(t)),
         "diferenca_min": diferenca, "extra_min": extra, "debito_min": debito,
         "ocorrencias": ocorrencias, "incompleto": incompleto,
+        'tolerancia_diaria': tolerancia_dia, 'tolerancia_marcacao': tolerancia_horario,
+        'versao_regra': regra['versao'] if regra else None, 'classificacao': classificacao,
     }
 
 
-def apurar_periodo(funcionario, inicio, fim, regras, agora=None, tolerancia=TOLERANCIA_MIN):
+def apurar_periodo(funcionario, inicio, fim, regras, agora=None, tolerancia=None):
     dia, ultimo = converter_data(inicio), converter_data(fim)
     if ultimo < dia or (ultimo - dia).days > 365:
         raise ValueError("Consulte de 1 a 366 dias.")
@@ -355,9 +339,10 @@ def mostrar_ponto(funcionario, regras, agora=None):
     print("\nTotal realizado:", formatar_minutos(resumo["trabalhado_min"]))
     print(f"Dias apurados: {resumo['dias_apurados']} | previsto neles: {formatar_minutos(resumo['previsto_min'])}")
     print(f"Extras do período: {formatar_minutos(resumo['extra_min'])} | débitos: {formatar_minutos(resumo['debito_min'])}"
-          f" (tolerância de {TOLERANCIA_MIN} min por dia)")
+          " (tolerâncias da regra vigente; sem regra, padrão de 5 min)")
     print(f"Ocorrências: {resumo['ocorrencias']}")
     print("Diferenças e ocorrências auxiliam a conferência; não são saldo de banco de horas nem certificam conformidade trabalhista.")
+    return resumo
 
 
 # ---------- Menus ----------
@@ -404,7 +389,7 @@ def bater_ponto(funcionario, agora=None):
     return True
 
 
-def registrar_marcacao_manual(funcionarios, agora=None):
+def registrar_marcacao_manual(funcionarios, agora=None, responsavel="Administrador no terminal"):
     """Lançamento do administrador para esquecimentos/correções, com motivo obrigatório."""
     funcionario = selecionar_funcionario(funcionarios)
     if funcionario is None:
@@ -426,12 +411,16 @@ def registrar_marcacao_manual(funcionarios, agora=None):
     if not confirmar(f"Registrar {ROTULOS[tipo]} em {data} às {hora} para {funcionario['nome']}?"):
         print("Marcação cancelada.")
         return False
-    registrar_marcacao(funcionario, marcacao, agora)
-    print("Marcação manual registrada.")
+    registrar_marcacao(funcionario, marcacao, agora, responsavel=responsavel)
+    print("Complemento administrativo registrado; original preservado.")
     return True
 
 
-def consultar_ponto(funcionarios, regras):
+def consultar_ponto(funcionarios, regras, responsavel="Administrador no terminal"):
     funcionario = selecionar_funcionario(funcionarios)
     if funcionario is not None:
-        mostrar_ponto(funcionario, regras)
+        resumo = mostrar_ponto(funcionario, regras)
+        if resumo:
+            from ponto_tratamento import guardar_conferencia
+            return guardar_conferencia(funcionario, resumo, responsavel)
+    return False

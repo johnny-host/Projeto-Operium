@@ -75,3 +75,30 @@ CREATE INDEX IF NOT EXISTS escalas_funcionario ON escalas(funcionario_id);
 CREATE INDEX IF NOT EXISTS marcacoes_funcionario ON marcacoes(funcionario_id);
 CREATE INDEX IF NOT EXISTS regras_grupo ON regras(empresa, categoria);
 PRAGMA user_version = 1;
+
+-- Registros de ponto são acrescentados, nunca substituídos pelo salvamento geral.
+CREATE TABLE IF NOT EXISTS ponto_originais (
+ id TEXT PRIMARY KEY,
+ funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id),
+ conteudo TEXT NOT NULL CHECK(json_valid(conteudo))
+);
+CREATE TABLE IF NOT EXISTS ponto_tratamentos (
+ id TEXT PRIMARY KEY,
+ funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id),
+ conteudo TEXT NOT NULL CHECK(json_valid(conteudo))
+);
+CREATE TABLE IF NOT EXISTS ponto_ocorrencias (
+ id TEXT PRIMARY KEY,
+ funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id),
+ conteudo TEXT NOT NULL CHECK(json_valid(conteudo))
+);
+CREATE TRIGGER IF NOT EXISTS original_sem_edicao BEFORE UPDATE ON ponto_originais BEGIN SELECT RAISE(ABORT, 'Original preservado'); END;
+CREATE TRIGGER IF NOT EXISTS original_sem_exclusao BEFORE DELETE ON ponto_originais BEGIN SELECT RAISE(ABORT, 'Original preservado'); END;
+CREATE TRIGGER IF NOT EXISTS tratamento_sem_edicao BEFORE UPDATE ON ponto_tratamentos BEGIN SELECT RAISE(ABORT, 'Tratamento preservado'); END;
+CREATE TRIGGER IF NOT EXISTS tratamento_sem_exclusao BEFORE DELETE ON ponto_tratamentos BEGIN SELECT RAISE(ABORT, 'Tratamento preservado'); END;
+CREATE TRIGGER IF NOT EXISTS ocorrencia_sem_edicao BEFORE UPDATE ON ponto_ocorrencias BEGIN SELECT RAISE(ABORT, 'Conferência preservada'); END;
+CREATE TRIGGER IF NOT EXISTS ocorrencia_sem_exclusao BEFORE DELETE ON ponto_ocorrencias BEGIN SELECT RAISE(ABORT, 'Conferência preservada'); END;
+CREATE TABLE IF NOT EXISTS ponto_migracao (id INTEGER PRIMARY KEY CHECK(id=1));
+CREATE INDEX IF NOT EXISTS ponto_originais_funcionario ON ponto_originais(funcionario_id);
+CREATE INDEX IF NOT EXISTS ponto_tratamentos_funcionario ON ponto_tratamentos(funcionario_id);
+CREATE INDEX IF NOT EXISTS ponto_ocorrencias_funcionario ON ponto_ocorrencias(funcionario_id);

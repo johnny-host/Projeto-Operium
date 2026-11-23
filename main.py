@@ -2,6 +2,7 @@ from administrador import cadastrar_admin
 from acesso import login_geral
 from registros_jornada import registrar_jornada, consultar_jornadas, mostrar_jornadas
 import pickle
+import sqlite3
 from armazenamento import carregar_dados, dados_vazios, salvar_dados
 from escalas import ajustar_dia, cadastrar_escala, consultar_planejamento, mostrar_planejamento
 from regras import cadastrar_regra, listar_regras
@@ -111,12 +112,14 @@ def menu_sistema(admin_logado):
             consultar_jornadas(funcionarios)
 
         elif menu_opcao == 16:
-            if registrar_marcacao_manual(funcionarios):
+            if registrar_marcacao_manual(funcionarios, responsavel=admin_logado['usuario']):
                 salvar_dados(dados)
                 print("Marcação salva no arquivo local.")
 
         elif menu_opcao == 17:
-            consultar_ponto(funcionarios, dados["regras"])
+            if consultar_ponto(funcionarios, dados["regras"], responsavel=admin_logado["usuario"]):
+                salvar_dados(dados)
+                print("Conferência preservada no banco.")
 
         else:
             print("Opção inválida!")
@@ -209,7 +212,7 @@ def iniciar():
 
     try:
         dados = carregar_dados()
-    except (OSError, ValueError, EOFError, pickle.UnpicklingError, ImportError, AttributeError) as erro:
+    except (OSError, ValueError, EOFError, pickle.UnpicklingError, ImportError, AttributeError, sqlite3.Error) as erro:
         print(f"Não foi possível carregar os dados: {erro}")
         print("O arquivo foi preservado. Confira dados/operium.pkl e o backup antes de continuar.")
         return
@@ -217,7 +220,7 @@ def iniciar():
     funcionarios = dados["funcionarios"]
     try:
         menu_autenticacao()
-    except OSError as erro:
+    except (OSError, sqlite3.Error, ValueError) as erro:
         print(f"Falha ao salvar: {erro}")
         print("Sistema encerrado. A última alteração pode não estar salva e a gravação anterior foi preservada.")
     except (EOFError, KeyboardInterrupt):

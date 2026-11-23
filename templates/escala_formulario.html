@@ -1,0 +1,41 @@
+{# A semana é apresentada em colunas; os nomes dos campos identificam cada dia. #}
+<div class="escala-dados">
+  {% for campo in campos if campo.nome in ('empresa','categoria','inicio','fim') %}
+  <label>{{ campo.rotulo }}<input type="{{ campo.tipo }}" name="{{ campo.nome }}" value="{{ request.form.get(campo.nome,campo.valor) }}" required></label>
+  {% endfor %}
+</div>
+<section data-grupo="plantao" class="escala-plantao">
+  <h2>Plantão 12x36</h2>
+  <p class="help">O primeiro plantão começa na data inicial. Os próximos começam a cada 48 horas.</p>
+  <div class="plantao-campos">
+    <label>Entrada<input type="time" name="entrada" value="{{ request.form.get('entrada','19:00') }}" required></label>
+    <label>Saída<input type="time" name="saida" value="{{ request.form.get('saida','07:00') }}" required></label>
+    <label>Intervalo · HH:MM<input type="time" name="pausa" value="{{ request.form.get('pausa','01:00') }}" required></label>
+  </div>
+</section>
+<section data-grupo="semanal">
+  <h2>Semana de trabalho</h2>
+  <p class="help">Configure cada dia. Em Folga ou DSR, não é necessário preencher horários. Intervalo: 01:00 = uma hora; 00:30 = trinta minutos.</p>
+  <div class="semana-scroll" tabindex="0" role="region" aria-label="Dias da semana; role horizontalmente para ver todos os dias">
+    <div class="semana-colunas">
+    {% for nome in ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'] %}
+      {% set i=loop.index0 %}
+      {% set padrao='trabalho' if i<5 else ('folga' if i==5 else 'dsr') %}
+      <fieldset class="dia-coluna" data-dia>
+        <legend>{{ nome }}</legend>
+        <label>Situação
+          <select name="dia{{ i }}" data-situacao aria-label="Situação de {{ nome }}">
+            {% for valor,rotulo in [('trabalho','Trabalho'),('folga','Folga'),('dsr','DSR')] %}
+            <option value="{{ valor }}" {% if request.form.get('dia' ~ i,padrao)==valor %}selected{% endif %}>{{ rotulo }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Entrada<input type="time" name="entrada{{ i }}" data-horario value="{{ request.form.get('entrada' ~ i,'08:00') }}" aria-label="Entrada de {{ nome }}" required></label>
+        <label>Saída<input type="time" name="saida{{ i }}" data-horario value="{{ request.form.get('saida' ~ i,'17:00') }}" aria-label="Saída de {{ nome }}" required></label>
+        <label>Intervalo · HH:MM<input type="time" name="pausa{{ i }}" data-horario value="{{ request.form.get('pausa' ~ i,'01:00') }}" aria-label="Intervalo de {{ nome }}" required></label>
+      </fieldset>
+    {% endfor %}
+    </div>
+  </div>
+  <p class="help">Se a saída for anterior à entrada, o turno termina no dia seguinte.</p>
+</section>

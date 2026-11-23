@@ -1,4 +1,7 @@
 # Projeto-Operium
+
+Manual dos menus, subopções e exemplos: [Manual do usuário](MANUAL_USUARIO.md).
+
 Projeto relacionado a cadeira de Algoritmos e Programação II - Onde recebemos a tarefa de criar um projeto que resolve um problema para o mercado atual.
 
 A proposta do projeto é desenvolver um sistema para gestão de colaboradores e automatização de cálculos relacionados à jornada de trabalho, banco de horas, remuneração e encargos trabalhistas.
@@ -136,3 +139,71 @@ O módulo `ponto.py` registra marcações e apura o realizado. Ele só lê cadas
 **Ocorrências:** atraso, entrada antecipada, saída antecipada ou tardia, intervalo menor que o configurado, limite diário e excedente de horas extras, descanso entre jornadas, turno sem saída, intervalo sem retorno, marcação em folga/DSR/dia sem escala e ausência de marcação em dia de trabalho previsto (dias já passados).
 
 **Limites:** a diferença diária é informativa, sem saldo acumulado nem banco de horas. As jornadas lançadas manualmente (opções 14/15) continuam separadas das marcações de ponto. Um intervalo por turno; datas sem escala não geram ocorrência de ausência. Os alertas auxiliam a conferência e não certificam conformidade trabalhista.
+
+
+### Interface web com Flask
+
+O frontend usa Azul Petróleo `#0C4651` e Ouro Suave `#F2C94C`. A tela de entrada pede o perfil Funcionário ou Administrador, o identificador e a senha. As credenciais existentes continuam válidas. O painel administrativo oferece as 17 ações; o funcionário consulta os próprios dados, escala, jornadas e ponto, troca a senha e registra o horário atual.
+
+Para iniciar no PowerShell, dentro da pasta do projeto:
+
+```powershell
+# Na primeira instalação (o ambiente local já foi preparado nesta máquina):
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# Nas próximas vezes, basta:
+.\.venv\Scripts\python.exe app.py
+```
+
+Mantenha o terminal aberto e acesse `http://127.0.0.1:5000` no navegador. Para encerrar, pressione Ctrl+C no terminal. Não é necessário ativar o ambiente virtual: os comandos já indicam qual Python usar. O modo terminal continua disponível com `python main.py`.
+
+A aplicação usa o mesmo `dados/operium.db`. Feche o modo terminal antes de usar o frontend. Como a persistência ainda salva um retrato completo dos dados, use localmente uma instância por vez, sem alterações simultâneas por várias pessoas. O servidor inicia somente em 127.0.0.1, com debug desligado; esta etapa é voltada ao desenvolvimento local.
+
+**Roteiro prático para entender Flask:**
+
+1. Abra `app.py` e encontre `@app.route('/login', methods=['GET', 'POST'])`. A rota liga uma URL a uma função Python. GET abre a tela; POST recebe o formulário.
+2. Abra `templates/login.html`. Os campos têm nomes como `perfil` e `identificador`, lidos pelo Python com `request.form.get(...)`.
+3. Depois da validação, `session` guarda apenas o perfil e o identificador, sem senha. `redirect(url_for('inicio'))` leva ao painel correto.
+4. `render_template()` combina o HTML com dados Python. Os trechos `{{ ... }}` mostram valores; `{% for ... %}` e `{% if ... %}` constroem listas e condições no HTML.
+5. `templates/base.html` contém o layout reutilizado pelas outras páginas. `static/style.css` controla cores, tamanhos e adaptação a telas pequenas. `static/interface.js` faz confirmações e exibe os campos do tipo de escala selecionado.
+6. `web_formularios.py` converte os valores dos formulários para o formato que as funções existentes esperam. Os cadastros e lançamentos são validados novamente no servidor antes de salvar.
+
+Os formulários de alteração possuem um token de proteção vinculado à sessão. As rotas conferem o perfil e o ID: digitar a URL de outro funcionário não libera seus dados. Reiniciar o servidor encerra as sessões anteriores. O primeiro administrador pode ser cadastrado pelo navegador quando o banco ainda não tem administradores; as próximas contas são criadas pelo administrador na opção 5.
+
+No cadastro web de escalas, os sete dias aparecem em colunas com campos compactos. Entrada, saída e intervalo usam HH:MM (intervalo 01:00 = 60 minutos; 00:00 = sem pausa). O servidor converte a duração do intervalo para minutos antes de salvar. Dias de folga/DSR desabilitam os horários; 12x36 exibe apenas o plantão. Em telas menores, role a semana horizontalmente.
+
+No frontend, seleção de funcionário e edição substituem as perguntas do terminal. A edição mostra os dados atuais e altera um campo por vez; exige confirmação. Escalas usam datas e horários HTML, convertidos para os formatos já usados pelo Operium. O ajuste diário e a correção de jornada mantêm suas regras anteriores, com autorização explícita para substituir um turno existente. A consulta da escala exibe os dias, total previsto e alertas básicos diários/de descanso; a avaliação semanal detalhada continua disponível na opção 9 do terminal.
+
+As jornadas manuais completas e as marcações de ponto continuam sendo registros separados. A marcação manual acrescenta um evento; não altera nem exclui eventos anteriores. Percentuais e divisor cadastrados nas regras ainda não calculam pagamentos.
+
+Para testar a interface sem usar seu banco real:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_frontend.py -v
+```
+
+Os sete testes cobrem renderização das páginas, perfis/permissões, proteção de formulários, cadastros, edição, status, senhas, escalas, regras, ajustes, jornadas e marcações. A pasta de teste temporária é criada dentro de `tests/` e removida no final.
+
+
+### Complementos da Fase 4 e uso no frontend
+
+As marcações originais agora são acrescentadas em `ponto_originais`, com ID estável, momento do registro e responsável. `ponto_tratamentos` guarda inclusões manuais, desconsiderações e classificações de ausência; `ponto_ocorrencias` guarda os retratos das conferências. Os registros dessas três tabelas não são atualizados ou apagados pelo salvamento geral e possuem gatilhos SQLite que rejeitam UPDATE/DELETE. Isso é proteção do protótipo contra alterações pelos fluxos comuns, não certificação REP-P ou proteção contra alguém com acesso irrestrito ao arquivo.
+
+Bancos antigos são lidos normalmente e copiados para o novo formato na próxima gravação. A tabela `marcacoes` antiga é mantida como legado. Marcas antigas sem informação de responsável/momento são identificadas como legado desconhecido; os horários originais são preservados. A cópia `.db.bak` continua sendo criada antes do salvamento. Uma migração interrompida não oculta as marcações antigas.
+
+**Como usar:** abra o ponto do funcionário pela opção 17. A tela oferece:
+
+- **Salvar conferência deste período**: guarda totais, tolerâncias usadas, versão de regra, ocorrências e responsável. Conferências iguais consecutivas não são duplicadas; mudanças geram outro retrato, sem sobrescrever o anterior.
+- **Desconsiderar marcação**: seleciona um evento e registra o motivo. O original continua visível, mas deixa de entrar no cálculo. Para corrigir um horário, desconsidere o errado e inclua um complemento na opção 16.
+- **Classificar ausência / déficit**: Pendente, Injustificada, Abonada ou Atestado. Pendente não gera débito por ausência sem marcação; injustificada calcula o déficit. Abono/atestado retiram o déficit integral do dia, sem inventar horas trabalhadas. Não há upload de documentos ou abono parcial por horas nesta etapa.
+
+Inclusões manuais na opção 16 guardam o usuário do administrador. O registro do funcionário, o complemento manual e os tratamentos disparam uma conferência automática da data e do dia anterior (para alcançar a virada da meia-noite). Para ausências em um período maior, use o botão de conferência do período. Consultar uma página não altera o banco. O funcionário pode consultar os próprios originais, tratamentos e conferências, mas não pode executar as ações administrativas.
+
+Na opção 10, existem **Tolerância da diferença diária** e **Tolerância de entrada/saída**, em minutos inteiros de 0 a 60. Regras antigas usam 5 minutos como compatibilidade; versões novas podem receber outros valores. Diferenças iguais ou menores que o limite não geram extra/débito; acima dele, a diferença completa é informada. Não existe cálculo de pagamento ou banco de horas. Trabalho sem escala é mostrado sem calcular extra/débito automaticamente contra zero previsto.
+
+A coleta permite os quatro tipos de evento mesmo quando a sequência está incorreta ou o minuto se repete: o fato é preservado e a apuração indica a inconsistência. Turnos inconsistentes não produzem diferença calculável até o tratamento; datas/horários inválidos, futuros, anteriores à admissão ou acesso de funcionário inativo ainda são recusados. O protótipo continua tratando um intervalo por turno; múltiplos intervalos incoerentes ficam registrados para conferência.
+
+O formulário de regras, os novos fluxos administrativos e os históricos estão no frontend. O terminal mantém as marcações, complementos manuais com autor, regras/tolerâncias e salvamento das conferências administrativas. Desconsideração e classificação são feitas pela tela web.
+
+Novos arquivos para estudar: `ponto_dados.py` reúne a persistência dos registros preservados; `ponto_tratamento.py` reúne tratamentos e conferências; `templates/tratamentos_ponto.html` apresenta esses recursos. As horas normais separadas, AFD/AEJ e adequação REP-P permanecem fora do escopo desta entrega.

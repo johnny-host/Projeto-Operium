@@ -16,6 +16,7 @@ from ponto import (
     apurar_dia, apurar_periodo, bater_ponto, criar_marcacao, montar_turnos,
     registrar_marcacao, registrar_marcacao_manual, tipos_permitidos,
 )
+from ponto_tratamento import marcacoes_efetivas
 from senhas import proteger_senha
 from test_fase3 import escala_exemplo, funcionario_exemplo, regra_exemplo
 
@@ -48,17 +49,16 @@ class PontoBase(TestCase):
 class MarcacaoTest(PontoBase):
     def test_sequencia_e_tipos_permitidos(self):
         hoje = datetime(2026, 10, 27, 18, 0)
-        self.assertEqual(tipos_permitidos(self.f, hoje), ("entrada",))
+        self.assertEqual(tipos_permitidos(self.f, hoje), ponto.TIPOS)
         marcar(self.f, ("27/10/2026", "08:00", "entrada"))
-        self.assertEqual(tipos_permitidos(self.f, hoje), ("saida_intervalo", "saida"))
+        self.assertEqual(tipos_permitidos(self.f, hoje), ponto.TIPOS)
         marcar(self.f, ("27/10/2026", "12:00", "saida_intervalo"))
-        self.assertEqual(tipos_permitidos(self.f, hoje), ("volta_intervalo",))
+        self.assertEqual(tipos_permitidos(self.f, hoje), ponto.TIPOS)
         marcar(self.f, ("27/10/2026", "13:00", "volta_intervalo"), ("27/10/2026", "17:00", "saida"))
-        self.assertEqual(tipos_permitidos(self.f, hoje), ("entrada",))
+        self.assertEqual(tipos_permitidos(self.f, hoje), ponto.TIPOS)
 
     def test_marcacoes_invalidas(self):
         casos = [
-            ("saida", "27/10/2026", "17:00"),   # sem entrada
             ("entrada", "31/02/2026", "08:00"),  # data inexistente
             ("entrada", "27/10/2026", "25:00"),  # hora inexistente
             ("entrada", "11/11/2026", "08:00"),  # futuro
@@ -71,8 +71,8 @@ class MarcacaoTest(PontoBase):
 
     def test_duplicidade_manual_sem_motivo_e_inativo(self):
         marcar(self.f, ("27/10/2026", "08:00", "entrada"))
-        with self.assertRaises(ValueError):
-            marcar(self.f, ("27/10/2026", "08:00", "saida"))
+        marcar(self.f, ("27/10/2026", "08:00", "saida"))
+        self.assertEqual(len(self.f["marcacoes"]), 2)
         with self.assertRaises(ValueError):
             registrar_marcacao(self.f, criar_marcacao("saida", "27/10/2026", "17:00", "manual", ""), AGORA)
         self.f["status"] = "inativo"
@@ -81,19 +81,15 @@ class MarcacaoTest(PontoBase):
 
     def test_correcao_fora_de_ordem_mantem_sequencia_valida(self):
         marcar(self.f, ("27/10/2026", "08:00", "entrada"), ("27/10/2026", "17:00", "saida"))
-        with self.assertRaises(ValueError):  # volta sem saída para intervalo
-            marcar(self.f, ("27/10/2026", "13:00", "volta_intervalo"), origem="manual")
-        marcar(self.f, ("27/10/2026", "12:00", "saida_intervalo"), origem="manual")
-        self.assertIn("Intervalo iniciado sem retorno registrado", self.apurar()["ocorrencias"])
-        with self.assertRaises(ValueError):  # só cabe a volta depois da saída para intervalo
-            marcar(self.f, ("27/10/2026", "16:00", "saida_intervalo"), origem="manual")
         marcar(self.f, ("27/10/2026", "13:00", "volta_intervalo"), origem="manual")
+        self.assertTrue(self.apurar()['incompleto'])
+        marcar(self.f, ("27/10/2026", "12:00", "saida_intervalo"), origem="manual")
         self.assertEqual(self.apurar()["trabalhado_min"], 480)
 
     def test_turno_esquecido_libera_nova_entrada(self):
         marcar(self.f, ("26/10/2026", "08:00", "entrada"))
-        self.assertEqual(tipos_permitidos(self.f, datetime(2026, 10, 26, 20, 0)), ("saida_intervalo", "saida"))
-        self.assertEqual(tipos_permitidos(self.f, datetime(2026, 10, 27, 8, 0)), ("entrada",))
+        self.assertEqual(tipos_permitidos(self.f, datetime(2026, 10, 26, 20, 0)), ponto.TIPOS)
+        self.assertEqual(tipos_permitidos(self.f, datetime(2026, 10, 27, 8, 0)), ponto.TIPOS)
         marcar(self.f, ("27/10/2026", "08:00", "entrada"))
         turnos = montar_turnos(self.f["marcacoes"], AGORA)
         self.assertIn("Turno sem saída registrada", turnos[0]["ocorrencias"])
@@ -130,7 +126,7 @@ class ApuracaoTest(PontoBase):
     def test_ausencia_somente_em_dia_passado_de_trabalho(self):
         r = self.apurar(date(2026, 10, 28))
         self.assertIn("Sem marcação em dia de trabalho previsto", r["ocorrencias"][0])
-        self.assertEqual(r["debito_min"], 480)
+        self.assertEqual(r["debito_min"], 0)  # Ausência ainda pendente de classificação
         self.assertEqual(self.apurar(date(2026, 11, 7))["ocorrencias"], [])    # folga
         self.assertEqual(self.apurar(date(2026, 11, 11))["ocorrencias"], [])   # futuro/sem escala
         self.assertEqual(self.apurar(date(2025, 1, 1))["ocorrencias"], [])     # antes da escala/admissão
@@ -178,35 +174,35 @@ class ApuracaoTest(PontoBase):
         resumo = apurar_periodo(self.f, "26/10/2026", "01/11/2026", self.regras, AGORA)
         self.assertEqual(len(resumo["dias"]), 7)
         self.assertEqual(resumo["trabalhado_min"], 480)
-        self.assertEqual(resumo["debito_min"], 480 * 4)  # quatro dias úteis sem marcação
+        self.assertEqual(resumo["debito_min"], 0)  # quatro dias úteis sem marcação
         with self.assertRaises(ValueError):
             apurar_periodo(self.f, "02/11/2026", "01/11/2026", self.regras, AGORA)
 
 
 class MenusTest(PontoBase):
-    def test_bater_ponto_confirma_cancela_e_bloqueia_repeticao(self):
+    def test_bater_ponto_confirma_cancela_e_preserva_repeticao(self):
         agora = datetime(2026, 10, 27, 8, 0, 30)
-        with patch("builtins.input", side_effect=["n"]), redirect_stdout(StringIO()):
+        with patch("builtins.input", side_effect=["1", "n"]), redirect_stdout(StringIO()):
             self.assertFalse(bater_ponto(self.f, agora))
         self.assertNotIn("marcacoes", self.f)
-        with patch("builtins.input", side_effect=["s"]), redirect_stdout(StringIO()):
+        with patch("builtins.input", side_effect=["1", "s"]), redirect_stdout(StringIO()):
             self.assertTrue(bater_ponto(self.f, agora))
         self.assertEqual(self.f["marcacoes"][0]["hora"], "08:00")
         self.assertEqual(self.f["marcacoes"][0]["origem"], "ponto")
         with patch("builtins.input", side_effect=["2", "s"]), redirect_stdout(StringIO()):  # mesma hora: saída
-            self.assertFalse(bater_ponto(self.f, agora))
-        self.assertEqual(len(self.f["marcacoes"]), 1)
+            self.assertTrue(bater_ponto(self.f, agora))
+        self.assertEqual(len(self.f["marcacoes"]), 2)
 
     def test_marcacao_manual_exige_motivo_e_confirmacao(self):
         entradas = ["1", "27/10/2026", "08:00", "1", "Esqueceu de marcar", "s"]
         with patch("builtins.input", side_effect=entradas), redirect_stdout(StringIO()):
             self.assertTrue(registrar_marcacao_manual([self.f], AGORA))
-        self.assertEqual(self.f["marcacoes"][0]["observacao"], "Esqueceu de marcar")
-        self.assertEqual(self.f["marcacoes"][0]["origem"], "manual")
+        self.assertEqual(marcacoes_efetivas(self.f)[0]["observacao"], "Esqueceu de marcar")
+        self.assertEqual(marcacoes_efetivas(self.f)[0]["origem"], "manual")
         entradas = ["1", "27/10/2026", "17:00", "4", "Teste", "n"]
         with patch("builtins.input", side_effect=entradas), redirect_stdout(StringIO()):
             self.assertFalse(registrar_marcacao_manual([self.f], AGORA))
-        self.assertEqual(len(self.f["marcacoes"]), 1)
+        self.assertEqual(len(marcacoes_efetivas(self.f)), 1)
 
     def test_menus_do_funcionario_e_do_admin_salvam(self):
         with TemporaryDirectory() as pasta:
@@ -220,7 +216,7 @@ class MenusTest(PontoBase):
                 relogio.now.return_value = datetime(2026, 11, 10, 8, 0)
                 relogio.strptime.side_effect = datetime.strptime
                 relogio.combine.side_effect = datetime.combine
-                with patch("builtins.input", side_effect=["6", "s", "4"]):
+                with patch("builtins.input", side_effect=["6", "1", "s", "4"]):
                     app.menu_funcionario(self.f)
             recuperado = carregar_dados(arquivo)["funcionarios"][0]
             self.assertEqual(recuperado["marcacoes"][0]["tipo"], "entrada")
@@ -249,7 +245,7 @@ class PersistenciaPontoTest(PontoBase):
             self.assertEqual(carregar_dados(arquivo), dados)
             marcacao = dict(self.f["marcacoes"][0], tipo="invalido")
             self.f["marcacoes"].append(marcacao)
-            with self.assertRaises(sqlite3.IntegrityError):
+            with self.assertRaises((sqlite3.IntegrityError, ValueError)):
                 salvar_dados(dados, arquivo)
             self.f["marcacoes"].pop()
             self.assertEqual(len(carregar_dados(arquivo)["funcionarios"][0]["marcacoes"]), 4)
