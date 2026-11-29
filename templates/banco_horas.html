@@ -1,0 +1,130 @@
+{% extends 'base.html' %}
+{% block titulo %}Banco de horas{% endblock %}
+{% macro data_br(data) -%}
+  {{ data[8:10] }}/{{ data[5:7] }}/{{ data[:4] }}
+{%- endmacro %}
+{% block conteudo %}
+<div class="heading">
+  <div>
+    <h1>{{ 'Meu banco de horas' if g.perfil == 'funcionario' else 'Banco de horas' }}</h1>
+    <p class="muted">#{{ funcionario.id }} · {{ funcionario.nome }}</p>
+  </div>
+  <a class="button secondary" href="{{ url_for('ponto', identificador=funcionario.id, inicio=dia, fim=dia) }}">Ver ponto</a>
+</div>
+
+<div class="metrics">
+  <div class="metric"><span>Saldo no prazo</span><strong>{{ formatar_minutos(resumo.saldo) }}</strong></div>
+  <div class="metric"><span>Horas compensadas</span><strong>{{ formatar_minutos(resumo.compensado_min) }}</strong></div>
+  <div class="metric"><span>Horas extras para pagamento</span><strong>{{ formatar_minutos(resumo.pagamento_min) }}</strong></div>
+</div>
+
+{% if g.perfil == 'administrador' %}
+<section class="panel">
+  <h2>Lançar pela apuração do ponto</h2>
+  <form method="get" class="filter narrow">
+    <label>Data da jornada
+      <input type="date" name="dia" value="{{ dia }}" max="{{ ultima_data }}" required>
+    </label>
+    <button class="button secondary">Conferir dia</button>
+  </form>
+  {% if dia_lancado %}
+    <p class="occurrence">Este dia já tem um lançamento. Se a apuração foi corrigida, estorne o lançamento no histórico antes de lançar novamente.</p>
+  {% elif erro_dia %}
+    <p class="occurrence">{{ erro_dia }}</p>
+  {% elif apuracao.extra_min or apuracao.debito_min %}
+    <div class="actions">
+      <strong>{{ formatar_minutos(apuracao.extra_min or apuracao.debito_min) }} de {{ 'excedente' if apuracao.extra_min else 'déficit' }}</strong>
+      {% if apuracao.vencimento %}
+      <span>Compensável até {{ data_br(apuracao.vencimento) }} · Regra {{ apuracao.versao_regra }}</span>
+      {% else %}
+      <a href="{{ url_for('gestao', acao=11) }}">Definir prazo na regra vigente</a>
+      {% endif %}
+    </div>
+    {% if apuracao.extra_min or apuracao.vencimento %}
+    <form method="post" class="compact">
+      {{ csrf() }}
+      <input type="hidden" name="acao" value="lancar">
+      <input type="hidden" name="dia" value="{{ dia }}">
+      <input type="hidden" name="referencia" value="{{ apuracao.referencia }}">
+      {% if apuracao.extra_min and apuracao.vencimento %}
+      <label class="narrow">Minutos para compensação (0 a {{ apuracao.extra_min }})
+        <input type="number" name="minutos_credito" min="0" max="{{ apuracao.extra_min }}" step="1" required>
+      </label>
+      <p class="help">O restante fica encaminhado para pagamento de hora extra. Informe 0 para encaminhar tudo.</p>
+      {% elif apuracao.extra_min %}
+      <p class="help">Sem prazo definido, o excedente pode ser encaminhado integralmente para pagamento.</p>
+      {% else %}
+      <p class="help">O déficit será lançado como débito. Créditos disponíveis serão usados por ordem de vencimento.</p>
+      {% endif %}
+      <button class="button">{{ 'Encaminhar para pagamento' if apuracao.extra_min and not apuracao.vencimento else 'Confirmar lançamento' }}</button>
+    </form>
+    {% endif %}
+  {% else %}
+    <p class="help compact">A apuração desse dia ficou sem excedente ou déficit a lançar.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="panel table-wrap">
+  <h2>Minutos restantes por vencimento</h2>
+  <table>
+    <thead><tr><th>Data da jornada</th><th>Saldo restante</th><th>Válido até</th><th>Situação</th></tr></thead>
+    <tbody>
+      {% for item in resumo.abertos + resumo.vencidos %}
+        <tr>
+          <td>{{ data_br(item.data) }}</td>
+          <td>{{ '+' if item.restante > 0 else '' }}{{ formatar_minutos(item.restante) }}</td>
+          <td>{{ data_br(item.vencimento) }}</td>
+          <td>{{ 'Vencido' if item in resumo.vencidos else 'No prazo' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="empty">Nenhum saldo restante.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="help compact">Os minutos vencidos ficam disponíveis no histórico para conferência. Somente os minutos no prazo entram no saldo atual.</p>
+</section>
+
+<section class="panel table-wrap">
+  <h2>Histórico de lançamentos</h2>
+  <table>
+    <thead><tr><th>Jornada e origem</th><th>Crédito</th><th>Débito</th><th>Para pagamento</th><th>Válido até</th><th>Registro</th></tr></thead>
+    <tbody>
+      {% for item in funcionario.get('banco_horas', [])|reverse %}
+      <tr>
+        <td>
+          <a href="{{ url_for('ponto', identificador=funcionario.id, inicio=item.data, fim=item.data) }}">{{ data_br(item.data) }}</a>
+          <br><small>{{ 'Estorno' if item.estorna_id else 'Apuração do ponto' }}{% if item.versao_regra %} · Regra {{ item.versao_regra }}{% endif %}</small>
+        </td>
+        <td>{{ formatar_minutos(item.credito_min) if item.credito_min else '—' }}</td>
+        <td>{{ formatar_minutos(item.debito_min) if item.debito_min else '—' }}</td>
+        <td>{{ formatar_minutos(item.pagamento_min) if item.pagamento_min else '—' }}</td>
+        <td>{{ data_br(item.vencimento) if item.vencimento else '—' }}</td>
+        <td>
+          {{ data_br(item.registrado_em) }} {{ item.registrado_em[11:16] }} · {{ item.responsavel }}
+          {% if item.estorna_id %}
+            <br><small>{{ item.motivo }}</small>
+          {% elif item.id not in resumo.ativos %}
+            <br><span class="badge">Estornado</span>
+          {% elif g.perfil == 'administrador' %}
+            <details>
+              <summary>Estornar</summary>
+              <form method="post" data-confirmar="Estornar este lançamento?">
+                {{ csrf() }}
+                <input type="hidden" name="acao" value="estornar">
+                <input type="hidden" name="dia" value="{{ item.data }}">
+                <input type="hidden" name="lancamento" value="{{ item.id }}">
+                <label>Motivo<input name="motivo" required></label>
+                <button class="button secondary">Confirmar estorno</button>
+              </form>
+            </details>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+        <tr><td colspan="6" class="empty">Nenhum lançamento registrado.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

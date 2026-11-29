@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block conteudo %}<span class="eyebrow">JORNADA REALIZADA</span><h1>Minhas jornadas manuais</h1><form class="filter panel">{% include 'periodo.html' %}<button class="button">Consultar</button></form>{% if resumo %}<div class="panel">{% include 'tabela_jornadas.html' %}</div>{% endif %}{% endblock %}

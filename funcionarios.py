@@ -37,7 +37,7 @@ def datas_validas(nascimento, admissao):
 
 
 def cadastro_funcionario(funcionarios):
-    #funcionários n são apagados, o próximo ID fica depois do maior ID.
+    #funcionários n são apagados, o próximo ID fica depois do maior ID. funciona como pilha
     novo_id = 1
     for funcionario in funcionarios:
         if funcionario["id"] >= novo_id:
@@ -157,7 +157,7 @@ def selecionar_funcionario(funcionarios):
     return funcionario
 
 
-def editar_funcionario(funcionarios):
+def editar_funcionario(funcionarios, responsavel=None):
     funcionario = selecionar_funcionario(funcionarios)
     if funcionario is None:
         return
@@ -215,7 +215,17 @@ def editar_funcionario(funcionarios):
         print("A admissão não pode ser anterior ao nascimento.")
 
     print("Novo valor:", novo_valor)
+    aviso = None
+    if responsavel and dados is funcionario["contrato"]:
+        from jornada_alertas import alerta_contrato
+        aviso = alerta_contrato(campo, dados, {**dados, campo: novo_valor})
+        if aviso:
+            print(aviso)
     if confirmar("Confirmar alteração?"):
+        if aviso:
+            from jornada_alertas import registrar_alerta_contrato
+            motivo = ler_validado("Justificativa da alteração: ", validar_nome)
+            registrar_alerta_contrato(funcionario, campo, aviso, motivo, responsavel)
         dados[campo] = novo_valor
         print("Alteração realizada com sucesso!")
         if campo in ("jornada", "carga") and funcionario.get("escalas"):

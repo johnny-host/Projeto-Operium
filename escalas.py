@@ -1,4 +1,4 @@
-"""Escalas planejadas por funcionário. Não representam registro de ponto."""
+"""Escalas planejadas pelo Adminastro. Não representam registro de ponto, essa função é definida em ponto.py."""
 from datetime import datetime, timedelta
 from funcionarios import selecionar_funcionario
 from jornada import (
@@ -43,8 +43,8 @@ def cadastrar_escala(funcionarios):
     inicio, fim = ler_periodo()
     escala = {
         "inicio": inicio, "fim": fim, "tipo": tipo,
-        "empresa": ler_validado("Empresa das regras: ", validar_nome).casefold(),
-        "categoria": ler_validado("Categoria das regras: ", validar_nome).casefold(),
+        "empresa": ler_validado("Empresa: ", validar_nome).casefold(),
+        "categoria": ler_validado("Função na Empresa: ", validar_nome).casefold(),
         "carga_semanal": funcionario["contrato"]["carga"],
     }
     if tipo == "12x36":
