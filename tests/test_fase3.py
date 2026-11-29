@@ -226,11 +226,12 @@ class RegrasTest(TestCase):
     def test_cadastro_regra_por_menu(self):
         regras = []
         entradas = ['Empresa', 'Equipe', '01/10/2026', '31/10/2026',
-                    '8', '40', '60', '6', '11', '24', '50', '2', '20', '0', '200', '5', '5', 'Exemplo de teste', 's']
+                    '8', '40', '60', '6', '11', '24', '50', '2', '20', 's', '0', '200', '', '220',
+                    '5', '5', 'Exemplo de teste', 's']
         with patch('builtins.input', side_effect=entradas), redirect_stdout(StringIO()):
             cadastrar_regra(regras)
         self.assertEqual(len(regras), 1)
-        self.assertEqual(regras[0]['divisor'], 200)
+        self.assertEqual(regras[0]['divisores_por_escala'], {'5x2': 200, '12x36': 220})
 
     def test_versoes_vigencia_e_grupo(self):
         antiga = regra_exemplo()

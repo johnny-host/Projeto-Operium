@@ -1,10 +1,70 @@
 {% extends 'base.html' %}{% block conteudo %}<span class="eyebrow">GESTÃO / OPÇÃO {{ acao }}</span><h1>{{ titulo }}</h1>
-{% if acao==11 %}<p class="muted">Parâmetros por Empresa, Função na Empresa e vigência.</p>{% for regra in g.dados.regras %}<section class="panel"><h2>{{ regra.empresa }} / {{ regra.categoria }} <span class="badge">Versão {{ regra.versao }}</span></h2><p>{{ regra.inicio }} até {{ regra.fim }}</p><dl class="data-grid">{% for chave,valor in regra.items() %}<div><dt>{{ 'Função na Empresa' if chave == 'categoria' else ('Empresa' if chave == 'empresa' else chave.replace('_',' ')) }}</dt><dd>{{ valor }}</dd></div>{% endfor %}</dl>{% if 'tolerancia_diaria' not in regra %}<p class="help">Tolerância diária: 5 min (padrão da regra antiga).</p>{% endif %}{% if 'tolerancia_marcacao' not in regra %}<p class="help">Tolerância de entrada/saída: 5 min (padrão da regra antiga).</p>{% endif %}</section>{% else %}<div class="panel empty">Nenhuma regra cadastrada. Comece pela opção 10.</div>{% endfor %}
+{% if acao==11 %}
+<p class="muted">Parâmetros por Empresa, Função na Empresa e vigência.</p>
+{% for regra in g.dados.regras %}
+  <section class="panel">
+    <h2>{{ regra.empresa }} / {{ regra.categoria }} <span class="badge">Versão {{ regra.versao }}</span></h2>
+    <p>{{ regra.inicio }} até {{ regra.fim }}</p>
+    <dl class="data-grid">
+      {% for chave,valor in regra.items() if chave not in ('prazo_compensacao', 'divisor', 'divisores_por_escala') %}
+      <div><dt>{{ 'Função na Empresa' if chave == 'categoria' else ('Empresa' if chave == 'empresa' else chave.replace('_',' ')) }}</dt><dd>{{ valor }}</dd></div>
+      {% endfor %}
+      <div><dt>Divisor mensal</dt><dd>{{ descrever_divisor(regra) }}</dd></div>
+      <div><dt>Prazo de compensação</dt><dd>{{ descrever_prazo(regra.get('prazo_compensacao')) }}</dd></div>
+    </dl>
+    {% if 'tolerancia_diaria' not in regra %}<p class="help">Tolerância diária de 5 min (padrão da regra antiga).</p>{% endif %}
+    {% if 'tolerancia_marcacao' not in regra %}<p class="help">Tolerância de entrada/saída de 5 min (padrão da regra antiga).</p>{% endif %}
+    {% if regra.prazo_compensacao is not defined %}
+    <form method="post" class="compact" data-confirmar="Definir este prazo para a vigência da regra?">
+      {{ csrf() }}
+      <input type="hidden" name="versao" value="{{ regra.versao }}">
+      <div class="form-grid">
+        <label>Tipo de prazo de compensação
+          <select name="prazo_unidade" required>
+            <option value="">Selecione</option>
+            {% for unidade, rotulo in unidades_prazo.items() %}<option value="{{ unidade }}">{{ rotulo }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Quantidade (para dias ou meses)
+          <input type="number" name="prazo_quantidade" min="1" step="1">
+        </label>
+      </div>
+      <button class="button secondary">Definir prazo</button>
+    </form>
+    <p class="help">Informe o prazo do acordo aplicável. Este prazo pode ser definido uma vez por versão.</p>
+    {% endif %}
+  </section>
 {% else %}
-{% if acao==8 %}<p class="help">Selecione o funcionário e preencha a escala abaixo. Entrada, saída e intervalo usam horas e minutos (HH:MM). Use a mesma Empresa e Função na Empresa cadastradas nas regras.</p>{% elif acao==10 %}<p class="help">Informe os parâmetros do acordo aplicável. Percentuais e divisor são armazenados para cálculos futuros. Não são calculados pagamentos nesta tela.</p>{% elif acao==14 %}<p class="help">Lançamento do turno completo, separado das marcações de ponto. Saída menor que entrada significa o dia seguinte.</p>{% elif acao==16 %}<p class="help">Adiciona uma marcação com motivo. Não edita/exclui marcações existentes. No turno noturno, informe a data real de cada evento.</p>{% endif %}
+  <div class="panel empty">Nenhuma regra cadastrada. Comece pela opção 10.</div>
+{% endfor %}
+{% else %}
+{% if acao==8 %}<p class="help">Selecione o funcionário e preencha a escala abaixo. Entrada, saída e intervalo usam horas e minutos (HH:MM). Use a mesma Empresa e Função na Empresa cadastradas nas regras.</p>{% elif acao==10 %}<p class="help">Informe os parâmetros do acordo aplicável. Preencha o prazo de compensação se a regra adotar banco de horas.</p>{% elif acao==14 %}<p class="help">Lançamento do turno completo, separado das marcações de ponto. Saída menor que entrada significa o dia seguinte.</p>{% elif acao==16 %}<p class="help">Adiciona uma marcação com motivo. Não edita/exclui marcações existentes. No turno noturno, informe a data real de cada evento.</p>{% endif %}
 <form method="post" class="panel" {% if acao==8 %}data-escala="sim"{% endif %}>{{ csrf() }}
 {% if precisa_pessoa %}<label>Funcionário<select name="funcionario" required><option value="">Selecione pelo ID</option>{% for f in g.dados.funcionarios %}<option data-jornada="{{ f.contrato.jornada }}" value="{{ f.id }}" {% if request.form.get('funcionario',request.args.get('funcionario',''))==f.id|string %}selected{% endif %}>#{{ f.id }} — {{ f.nome }} ({{ f.status }}) · {{ f.contrato.jornada }}</option>{% endfor %}</select></label>{% endif %}
-{% if acao==8 %}{% include 'escala_formulario.html' %}{% else %}<div class="form-grid">{% for campo in campos %}<label {% if acao==8 and campo.nome in ('entrada','saida','intervalo') %}data-grupo="plantao"{% elif acao==8 and campo.nome[-1:] in ('0','1','2','3','4','5','6') %}data-grupo="semanal"{% endif %}>{{ campo.rotulo }}{% if campo.tipo=='select' %}<select name="{{ campo.nome }}" {% if campo.obrigatorio %}required{% endif %}>{% for valor,rotulo in campo.opcoes %}<option value="{{ valor }}" {% if request.form.get(campo.nome,campo.valor)==valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select>{% else %}<input type="{{ campo.tipo }}" name="{{ campo.nome }}" {% if campo.tipo!='password' %}value="{{ request.form.get(campo.nome,campo.valor) }}"{% endif %} {% if campo.tipo=='number' %}step="any" min="0"{% endif %} {% if campo.obrigatorio %}required{% endif %}>{% endif %}</label>{% endfor %}</div>
+{% if acao==8 %}{% include 'escala_formulario.html' %}{% else %}<div class="form-grid">{% for campo in campos %}<label {% if acao==8 and campo.nome in ('entrada','saida','intervalo') %}data-grupo="plantao"{% elif acao==8 and campo.nome[-1:] in ('0','1','2','3','4','5','6') %}data-grupo="semanal"{% endif %}>{{ campo.rotulo }}{% if campo.tipo=='select' %}<select name="{{ campo.nome }}" {% if campo.obrigatorio %}required{% endif %}>{% for valor,rotulo in campo.opcoes %}<option value="{{ valor }}" {% if request.form.get(campo.nome,campo.valor)==valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select>{% else %}<input type="{{ campo.tipo }}" name="{{ campo.nome }}" {% if campo.tipo!='password' %}value="{{ request.form.get(campo.nome,campo.valor) }}"{% endif %} {% if campo.nome=='prazo_quantidade' %}step="1" min="1"{% elif campo.tipo=='number' %}step="any" min="0"{% endif %} {% if campo.obrigatorio %}required{% endif %}>{% endif %}{% if campo.nome == "dsr_minimo" %}<small class="help">De acordo com a escala</small>{% endif %}</label>{% endfor %}</div>
+{% endif %}
+{% if acao == 10 %}
+<div data-configuracao-divisor>
+  {% set especifico = request.form.get('modo_divisor') == 'especifico' %}
+  <label class="narrow">Divisor mensal
+    <select name="modo_divisor" aria-controls="divisores-especificos">
+      <option value="automatico" {% if not especifico %}selected{% endif %}>Automático pela jornada</option>
+      <option value="especifico" {% if especifico %}selected{% endif %}>Específico por escala</option>
+    </select>
+  </label>
+  <div id="divisores-especificos" data-divisores-especificos {% if not especifico %}hidden{% endif %}>
+    <p class="help">Preencha as escalas que têm divisor próprio na regra aplicável. As escalas comuns com campo em branco usam a carga semanal.</p>
+    <div class="form-grid">
+      {% for escala in escalas_com_divisor %}
+      <label>Divisor para {{ escala }}
+        <input type="number" name="divisor_{{ escala }}" step="any" min="0"
+               value="{{ request.form.get('divisor_' ~ escala, '') if especifico else '' }}" {% if not especifico %}disabled{% endif %}>
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+  <p class="help">Para 12x36, informe o divisor aplicável no modo específico. Na folha do horista, vale o salário por hora informado.</p>
+</div>
 {% endif %}
 {% if acao==14 %}<label class="check"><input type="checkbox" name="substituir" value="sim">Autorizar substituir o turno se já existir lançamento nesta data.</label>{% endif %}
 {% if acao!=15 %}<label class="check"><input type="checkbox" name="confirmar" value="sim" required>Conferi os dados e confirmo o salvamento.</label>{% endif %}<button class="button">{{ 'Consultar período' if acao==15 else 'Salvar e confirmar' }}</button></form>

@@ -70,7 +70,7 @@ def menu_sistema(admin_logado):
                 print("Funcionário não encontrado!")
 
         elif menu_opcao == 4:
-            editar_funcionario(funcionarios)
+            editar_funcionario(funcionarios, admin_logado["usuario"])
 
         elif menu_opcao == 5:
             print("\n-- Novo administrador --")

@@ -93,6 +93,33 @@ class FrontendTest(TestCase):
         self.assertIn(b'08h00',r.data)
         self.assertEqual(len(carregar_dados(self.banco)['funcionarios'][0]['tratamentos']),4)
 
+    def test_modos_do_divisor_persistem_apenas_a_configuracao_ativa(self):
+        self.login()
+        tela = self.client.get('/gestao/10').get_data(as_text=True)
+        self.assertIn('Automático pela jornada', tela)
+        self.assertIn('Específico por escala', tela)
+        self.assertRegex(tela, r'name="divisor_12x36"[^>]*disabled')
+        regra = {'empresa': 'Teste', 'categoria': 'Equipe', 'inicio': '2026-01-01', 'fim': '2026-12-31',
+                 'fonte': 'Teste', 'limite_diario': '8', 'limite_semanal': '40', 'intervalo_minimo': '60',
+                 'intervalo_acima': '6', 'descanso_minimo': '11', 'dsr_minimo': '24', 'percentual_extra': '50',
+                 'limite_extra': '2', 'adicional_noturno': '20', 'confirmar': 'sim'}
+        self.post('/gestao/10', {**regra, 'modo_divisor': 'automatico', 'divisor_5x2': '180', 'divisor': '210'})
+        antiga = carregar_dados(self.banco)['regras'][0]
+        self.assertEqual(antiga['divisores_por_escala'], {})
+        self.assertNotIn('divisor', antiga)
+        especifica = {**regra, 'categoria': 'Plantões', 'modo_divisor': 'especifico', 'divisor': '210'}
+        r = self.post('/gestao/10', especifica).get_data(as_text=True)
+        self.assertIn('Informe o divisor de pelo menos uma escala', r)
+        self.assertNotRegex(r, r'name="divisor_12x36"[^>]*disabled')
+        self.assertEqual(len(carregar_dados(self.banco)['regras']), 1)
+        r = self.post('/gestao/10', {**especifica, 'divisor_12x36': '0'}).get_data(as_text=True)
+        self.assertIn('O divisor mensal deve ser maior que zero.', r)
+        self.post('/gestao/10', {**especifica, 'divisor_5x2': '190', 'divisor_12x36': '220'})
+        nova = carregar_dados(self.banco)['regras'][1]
+        self.assertEqual(nova['divisores_por_escala'], {'5x2': 190, '12x36': 220})
+        self.assertNotIn('divisor', nova)
+        self.assertIn('12x36 — 220', self.client.get('/gestao/11').get_data(as_text=True))
+
     def test_cadastro_admin_e_senhas(self):
         self.login()
         self.post('/gestao/5',{'usuario':'novo','senha':'senha12345','confirmacao':'senha12345','confirmar':'sim'})

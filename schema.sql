@@ -102,3 +102,51 @@ CREATE TABLE IF NOT EXISTS ponto_migracao (id INTEGER PRIMARY KEY CHECK(id=1));
 CREATE INDEX IF NOT EXISTS ponto_originais_funcionario ON ponto_originais(funcionario_id);
 CREATE INDEX IF NOT EXISTS ponto_tratamentos_funcionario ON ponto_tratamentos(funcionario_id);
 CREATE INDEX IF NOT EXISTS ponto_ocorrencias_funcionario ON ponto_ocorrencias(funcionario_id);
+
+CREATE TABLE IF NOT EXISTS banco_horas (
+    id TEXT PRIMARY KEY,
+    funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id),
+    data TEXT NOT NULL,
+    origem TEXT NOT NULL CHECK(origem IN ('ponto', 'estorno')),
+    conferencia_id TEXT NOT NULL REFERENCES ponto_ocorrencias(id),
+    versao_regra INTEGER,
+    credito_min INTEGER NOT NULL CHECK(typeof(credito_min) = 'integer' AND credito_min >= 0),
+    debito_min INTEGER NOT NULL CHECK(typeof(debito_min) = 'integer' AND debito_min >= 0),
+    pagamento_min INTEGER NOT NULL CHECK(typeof(pagamento_min) = 'integer' AND pagamento_min >= 0),
+    vencimento TEXT,
+    estorna_id TEXT UNIQUE REFERENCES banco_horas(id),
+    motivo TEXT NOT NULL,
+    responsavel TEXT NOT NULL,
+    registrado_em TEXT NOT NULL,
+    CHECK(vencimento IS NULL OR vencimento >= data),
+    CHECK(
+        (origem = 'estorno' AND estorna_id IS NOT NULL AND credito_min + debito_min + pagamento_min = 0)
+        OR (origem = 'ponto' AND estorna_id IS NULL AND credito_min + debito_min + pagamento_min > 0
+            AND ((credito_min + debito_min = 0) = (vencimento IS NULL))
+            AND (debito_min = 0 OR credito_min + pagamento_min = 0))
+    )
+);
+CREATE INDEX IF NOT EXISTS banco_horas_funcionario_data ON banco_horas(funcionario_id, data);
+CREATE TRIGGER IF NOT EXISTS banco_sem_edicao BEFORE UPDATE ON banco_horas
+BEGIN SELECT RAISE(ABORT, 'Use um estorno para corrigir o banco de horas'); END;
+CREATE TRIGGER IF NOT EXISTS banco_sem_exclusao BEFORE DELETE ON banco_horas
+BEGIN SELECT RAISE(ABORT, 'Use um estorno para corrigir o banco de horas'); END;
+CREATE TRIGGER IF NOT EXISTS banco_um_lancamento_por_dia BEFORE INSERT ON banco_horas
+WHEN NEW.origem = 'ponto' AND EXISTS (
+    SELECT 1 FROM banco_horas AS lancamento
+    WHERE lancamento.funcionario_id = NEW.funcionario_id AND lancamento.data = NEW.data
+      AND lancamento.origem = 'ponto'
+      AND NOT EXISTS (SELECT 1 FROM banco_horas WHERE estorna_id = lancamento.id)
+)
+BEGIN SELECT RAISE(ABORT, 'Já existe um lançamento ativo para esse dia'); END;
+
+CREATE TABLE IF NOT EXISTS documentos_trabalhistas (
+    id TEXT PRIMARY KEY,
+    funcionario_id INTEGER NOT NULL REFERENCES funcionarios(id),
+    conteudo TEXT NOT NULL CHECK(json_valid(conteudo))
+);
+CREATE INDEX IF NOT EXISTS documentos_funcionario ON documentos_trabalhistas(funcionario_id);
+CREATE TRIGGER IF NOT EXISTS documento_sem_edicao BEFORE UPDATE ON documentos_trabalhistas
+BEGIN SELECT RAISE(ABORT, 'Registro trabalhista preservado'); END;
+CREATE TRIGGER IF NOT EXISTS documento_sem_exclusao BEFORE DELETE ON documentos_trabalhistas
+BEGIN SELECT RAISE(ABORT, 'Registro trabalhista preservado'); END;

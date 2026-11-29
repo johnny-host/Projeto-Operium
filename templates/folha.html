@@ -1,0 +1,213 @@
+{% extends 'base.html' %}
+{% block titulo %}Remuneração e direitos{% endblock %}
+{% macro numero(nome, rotulo, padrao='', passo='0.01', maximo=none) %}
+<label>{{ rotulo }}
+  <input type="number" name="{{ nome }}" min="0" step="{{ passo }}" {% if maximo is not none %}max="{{ maximo }}"{% endif %}
+         value="{{ request.form.get(nome, padrao) }}">
+</label>
+{% endmacro %}
+{% macro data(nome, rotulo, padrao='', obrigatoria=false) %}
+<label>{{ rotulo }}<input type="date" name="{{ nome }}" value="{{ request.form.get(nome, padrao) }}" {% if obrigatoria %}required{% endif %}></label>
+{% endmacro %}
+{% macro reais(valor) %}R$ {{ ('%.2f'|format(valor|float)).replace('.', ',') }}{% endmacro %}
+{% block conteudo %}
+<div class="heading">
+  <div><h1>Remuneração e direitos</h1><p class="muted">#{{ funcionario.id }} · {{ funcionario.nome }}</p></div>
+  <a class="button secondary" href="{{ url_for('ponto', identificador=funcionario.id) }}">Consultar ponto</a>
+</div>
+
+{% if g.perfil == 'administrador' %}
+<nav class="actions" aria-label="Cálculos trabalhistas">
+  {% for chave, nome in tipos.items() %}
+  <a class="button {{ 'secondary' if chave != tipo }}" href="{{ url_for('folha', identificador=funcionario.id, tipo=chave) }}">{{ nome }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+{% if registro %}
+<section class="panel compact">
+  <h2>{{ tipos[tipo] }} · {{ registro.periodo }}</h2>
+  <p>Prévia guardada por {{ registro.responsavel }} em {{ registro.registrado_em[:10] }}.</p>
+</section>
+{% elif g.perfil == 'administrador' %}
+<form id="calculo" class="panel compact" method="post" action="{{ url_for('folha', identificador=funcionario.id, tipo=tipo) }}">
+  {{ csrf() }}
+  <h2>{{ tipos[tipo] }}</h2>
+  <p class="help">Prévia para conferência. Confira a convenção, as incidências e os dados antes de usar os valores na folha oficial.</p>
+  <div class="form-grid">
+    {% if tipo == 'folha' %}
+      <label>Competência<input type="month" name="competencia" required value="{{ request.form.get('competencia', hoje.isoformat()[:7]) }}"></label>
+      {{ data('data_pagamento', 'Data de pagamento para IRRF (opcional)') }}
+      <label>Forma de remuneração
+        {% set pagamento = request.form.get('pagamento', 'horista' if funcionario.contrato.jornada == 'horista' else 'mensal') %}
+        <select name="pagamento"><option value="mensal" {% if pagamento == 'mensal' %}selected{% endif %}>Mensalista</option><option value="horista" {% if pagamento == 'horista' %}selected{% endif %}>Horista</option></select>
+      </label>
+      {{ numero('hora_horista', 'Salário por hora (somente horista)', passo='0.0001') }}
+      {{ numero('dias_salario', 'Dias de salário (se diferente da prévia)', passo=1, maximo=30) }}
+    {% elif tipo == 'ferias' %}
+      {{ data('referencia', 'Data de referência', hoje.isoformat(), true) }}
+      {{ numero('periodo', 'Período contado desde a admissão (0 = primeiro)', 0, 1) }}
+      {{ numero('faltas', 'Faltas injustificadas no período', 0, 1) }}
+      {{ data('inicio_gozo', 'Início do gozo (opcional)') }}
+      {{ numero('gozo', 'Dias a gozar (em branco usa saldo do período)', passo=1, maximo=30) }}
+      {{ numero('abono', 'Dias convertidos em abono', 0, 1, 10) }}
+      {{ numero('ja_usados', 'Dias já gozados ou convertidos', 0, 1, 30) }}
+      {{ numero('media', 'Média remuneratória aplicável (R$)') }}
+      <label class="check"><input type="checkbox" name="perda_periodo" value="sim" {% if request.form.get('perda_periodo') %}checked{% endif %}>Perda do período já confirmada (art. 133 da CLT)</label>
+    {% elif tipo == 'decimo' %}
+      {{ numero('ano', 'Ano', hoje.year, 1) }}
+      <label>Parcela<select name="parcela">
+      {% for chave, rotulo in [('primeira','Primeira parcela'),('segunda','Segunda parcela'),('ajuste','Ajuste das variáveis de dezembro')] %}
+      <option value="{{ chave }}" {% if request.form.get('parcela','segunda') == chave %}selected{% endif %}>{{ rotulo }}</option>
+      {% endfor %}
+      </select></label>
+      {{ numero('mes_adiantamento', 'Mês da primeira parcela, quando selecionada', 11, 1, 11) }}
+      {{ numero('variaveis', 'Soma de verbas variáveis (R$)') }}
+      {{ numero('variavel_anterior', 'Soma até novembro (somente ajuste de dezembro)') }}
+      {{ numero('adiantamento', 'Primeira parcela já adiantada (R$)') }}
+      {{ numero('fgts_recolhido', 'FGTS já recolhido sobre adiantamento (R$, opcional)') }}
+      <label>Meses sem direito a avo já conferidos<input name="meses_excluidos" placeholder="Ex. 2, 3" value="{{ request.form.get('meses_excluidos','') }}"></label>
+    {% elif tipo == 'rescisao' %}
+      {{ data('desligamento', 'Data de desligamento', hoje.isoformat(), true) }}
+      <label>Motivo<select name="motivo">{% for chave, rotulo in motivos.items() %}
+        <option value="{{ chave }}" {% if request.form.get('motivo') == chave %}selected{% endif %}>{{ rotulo }}</option>
+      {% endfor %}</select></label>
+      {{ numero('dias_saldo', 'Dias de saldo salarial (preenchimento obrigatório)', passo=1, maximo=30) }}
+      <label>Aviso prévio<select name="aviso">
+        {% for chave, rotulo in [('dispensado','Dispensado ou inaplicável'),('trabalhado','Trabalhado'),('indenizado','Indenizado'),('misto','30 dias trabalhados e restante indenizado'),('descontado','Descontado no pedido de demissão')] %}
+        <option value="{{ chave }}" {% if request.form.get('aviso') == chave %}selected{% endif %}>{{ rotulo }}</option>
+        {% endfor %}
+      </select></label>
+      {{ data('fim_projetado', 'Fim projetado do aviso (obrigatório no acordo indenizado)') }}
+      {{ data('fim_pactuado', 'Fim pactuado (contrato com prazo)') }}
+      {{ numero('media', 'Média remuneratória aplicável (R$)') }}
+      {{ numero('faltas', 'Faltas injustificadas no período aquisitivo em curso', 0, 1) }}
+      {{ numero('dias_adquiridos', 'Dias adquiridos pendentes dentro do prazo', 0, 1) }}
+      {{ numero('dias_vencidos', 'Dias pendentes fora do prazo concessivo', 0, 1) }}
+      {{ numero('base_fgts', 'Base rescisória oficial do FGTS (R$)') }}
+      {{ numero('adiantamento', 'Adiantamento do 13º já recebido (R$)') }}
+      {{ numero('outras', 'Outras verbas salariais confirmadas (R$)') }}
+      {{ numero('desconto', 'Outros descontos autorizados (R$)') }}
+      <label class="check"><input type="checkbox" name="prever_justa" value="sim" {% if request.form.get('prever_justa') %}checked{% endif %}>Incluir férias proporcionais na justa causa por fundamento conferido</label>
+    {% endif %}
+    {{ numero('salario', 'Salário-base confirmado (opcional, usa o cadastro)') }}
+    {{ numero('dependentes', 'Dependentes para IRRF', 0, 1) }}
+  </div>
+  {% if tipo == 'decimo' %}
+  <p class="help">Informe as variáveis até o mês anterior para a primeira parcela, até novembro para a segunda e até dezembro para o ajuste. Para a primeira, informe o salário do mês anterior quando diferente do cadastro.</p>
+  {% endif %}
+  {% if tipo == 'folha' %}
+  <details {% if request.form.get('dsr_reflexo') or request.form.get('dsr') %}open{% endif %}>
+    <summary>Valores conferidos de DSR, outras verbas e deduções</summary>
+    <div class="form-grid compact">
+      {{ numero('dsr', 'DSR do horista (substitui a prévia)') }}
+      {{ numero('dsr_reflexo', 'Reflexo no DSR (substitui a prévia)') }}
+      {{ numero('dsr_falta', 'Desconto de DSR (substitui a prévia)') }}
+      {{ numero('intervalo', 'Intervalo suprimido indenizatório (valor conferido)') }}
+      {{ numero('outras', 'Outras verbas salariais confirmadas') }}
+      {{ numero('desconto', 'Outros descontos autorizados') }}
+      {{ numero('deducoes_ir', 'Outras deduções legais para IRRF') }}
+    </div>
+  </details>
+  {% endif %}
+  <div class="actions">
+    <button class="button" name="acao" value="calcular">Calcular prévia</button>
+    {% if assinatura %}
+    <input type="hidden" name="assinatura" value="{{ assinatura }}">
+    <button class="button secondary" name="acao" value="salvar">Guardar prévia no histórico</button>
+    {% endif %}
+  </div>
+</form>
+{% endif %}
+
+{% if resultado %}
+<div class="metrics">
+  <div class="metric"><span>Proventos brutos</span><strong class="small-number">{{ reais(resultado.bruto) }}</strong></div>
+  <div class="metric"><span>{{ 'Subtotal antes do IRRF' if resultado.irrf is none else 'Valor estimado a receber' }}</span><strong class="small-number">{{ reais(resultado.liquido) }}</strong></div>
+  <div class="metric"><span>FGTS a depositar pela empresa</span><strong class="small-number">{{ reais(resultado.fgts) }}</strong></div>
+</div>
+<section class="panel table-wrap">
+  <h2>Rubricas e incidências</h2>
+  <p class="help">Bases de INSS mensal e do 13º calculadas separadamente. FGTS aparece como depósito da empresa.</p>
+  <table><thead><tr><th>Rubrica</th><th>Valor</th><th>Base de INSS</th><th>Base de FGTS</th><th>Base de IRRF</th></tr></thead>
+    <tbody>
+      {% for item in resultado.linhas %}
+      <tr><td>{{ item.nome }}</td><td>{{ reais(item.valor) }}</td><td>{{ item.inss or '—' }}</td><td>{{ item.fgts or '—' }}</td><td>{{ item.ir or '—' }}</td></tr>
+      {% endfor %}
+      <tr><td>INSS retido</td><td>{{ reais(resultado.inss) }}</td><td colspan="3">Mensal {{ reais(resultado.bases_inss.mensal) }} · 13º {{ reais(resultado.bases_inss['13º']) }}</td></tr>
+      <tr><td>IRRF estimado</td><td>{{ reais(resultado.irrf) if resultado.irrf is not none else 'Tabela indisponível' }}</td><td colspan="3"></td></tr>
+      <tr><td>Depósito de FGTS</td><td>{{ reais(resultado.fgts) }}</td><td colspan="3">Base {{ reais(resultado.base_fgts) }}</td></tr>
+      {% if resultado.percentual_multa is defined and resultado.percentual_multa %}
+      <tr><td>Multa de FGTS ({{ resultado.percentual_multa }}%)</td><td>{{ reais(resultado.multa_fgts) }}</td><td colspan="3"></td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+  <dl class="data-grid compact">
+    {% if resultado.normal_min is defined %}
+      {% if resultado.salario_base is not none %}
+      <div><dt>Salário-base de referência</dt><dd>{{ reais(resultado.salario_base) }}</dd></div>
+      {% else %}
+      <div><dt>Salário por hora</dt><dd>{{ reais(resultado.salario_hora) }}</dd></div>
+      {% endif %}
+      <div><dt>Horas normais no ponto</dt><dd>{{ formatar_minutos(resultado.normal_min) }}</dd></div>
+      <div><dt>Extras destinadas ao pagamento</dt><dd>{{ formatar_minutos(resultado.extra_min) }}</dd></div>
+      <div><dt>Banco no período</dt><dd>+{{ formatar_minutos(resultado.credito_min) }} / −{{ formatar_minutos(resultado.debito_min) }}</dd></div>
+      <div><dt>Saldo de banco no prazo</dt><dd>{{ formatar_minutos(resultado.saldo_banco) }}</dd></div>
+      <div><dt>Verbas variáveis para conferir médias</dt><dd>{{ reais(resultado.variaveis_integraveis) }}</dd></div>
+    {% endif %}
+    {% for chave, rotulo in [('inicio_aquisitivo','Início do aquisitivo'),('fim_aquisitivo','Fim do aquisitivo'),('fim_concessivo','Fim do concessivo'),('dias_direito','Dias de férias'),('gozo_ate','Fim do gozo'),('avos','Avos'),('avos_ferias','Avos de férias'),('aviso_dias','Dias de aviso'),('aviso_dias_indenizados','Dias para base do aviso indenizado'),('fim_projetado','Fim projetado'),('pagamento_ate','Pagamento até'),('minutos_banco','Minutos de banco a conferir')] %}
+      {% if chave in resultado and resultado[chave] is not none %}<div><dt>{{ rotulo }}</dt><dd>{{ resultado[chave] }}</dd></div>{% endif %}
+    {% endfor %}
+  </dl>
+  {% if resultado.fgts_dia_referencia %}
+  <p class="help compact">Referência do FGTS {{ resultado.fgts_dia_referencia }}. Confira o vencimento da guia. Em dia não útil, o recolhimento é antecipado.</p>
+  {% endif %}
+</section>
+
+{% if resultado.dias %}
+<section class="panel table-wrap">
+  <h2>Jornada usada na folha</h2>
+  <table><thead><tr><th>Data</th><th>Divisor</th><th>Valor da hora</th><th>Normais / noturnos</th><th>Extras para pagamento</th><th>Min extras noturnos</th><th>Incidência</th></tr></thead>
+  <tbody>
+    {% for item in resultado.dias %}
+    <tr>
+      <td>{{ item.data }}{% if item.regra %}<br><small>Regra {{ item.regra }}</small>{% endif %}</td>
+      <td>{{ item.divisor or '—' }}{% if item.origem_divisor %}<br><small>{{ item.origem_divisor }}</small>{% endif %}</td>
+      <td>{{ reais(item.hora) }}</td><td>{{ item.normal }} / {{ item.noturno }} min</td><td>{{ item.extras }} min</td>
+      {% if assinatura and item.extras %}
+      <td><input form="calculo" type="number" name="noite_dia_{{ item.data }}" min="0" max="{{ item.extras }}" step="1"
+          aria-label="Minutos extras noturnos em {{ item.data }}" value="{{ request.form.get('noite_dia_' ~ item.data,'') }}" placeholder="{{ item.noturno_pago }}"></td>
+      <td><select form="calculo" name="modo_dia_{{ item.data }}" aria-label="Incidência em {{ item.data }}">
+        {% for chave, nome in [('','Regra vigente'),('dobro','Em dobro'),('adicional','Somente adicional'),('compensado','Repouso compensado')] %}
+        <option value="{{ chave }}" {% if item.modo == chave %}selected{% endif %}>{{ nome }}</option>
+        {% endfor %}
+      </select></td>
+      {% else %}<td>{{ item.noturno_pago }}</td><td>{{ item.modo or 'Regra vigente' }}</td>{% endif %}
+    </tr>
+    {% endfor %}
+  </tbody></table>
+  {% if assinatura %}<p class="help compact">Após ajustar a incidência de alguma data, calcule a prévia novamente.</p><button class="button secondary" form="calculo" name="acao" value="calcular">Recalcular</button>{% endif %}
+</section>
+{% endif %}
+
+{% if resultado.avisos %}
+<section class="panel">
+  <h2>Pontos para conferir</h2>
+  <ul>{% for aviso in resultado.avisos %}<li>{{ aviso }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endif %}
+
+<section class="panel">
+  <h2>Histórico de prévias e alterações</h2>
+  <ul>
+    {% for item in documentos|reverse %}
+      {% if item.tipo == 'alteracao' %}
+      <li>{{ item.registrado_em[:10] }} · {{ item.aviso }}{% if g.perfil == 'administrador' %} {{ item.responsavel }} · {{ item.motivo }}{% endif %}</li>
+      {% else %}
+      <li><a href="{{ url_for('folha', identificador=funcionario.id, registro=item.id) }}">{{ tipos[item.tipo] }} · {{ item.periodo }}</a> · {{ item.registrado_em[:10] }}</li>
+      {% endif %}
+    {% else %}<li class="muted">Nenhuma prévia ou alteração registrada.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

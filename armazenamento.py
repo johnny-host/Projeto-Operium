@@ -64,6 +64,16 @@ def gravar_registros(conexao, dados):
             inserir(conexao, 'jornadas', {'funcionario_id': funcionario['id'], **jornada})
         preparar_legado(funcionario)
         salvar_ponto(conexao, funcionario)
+        salvar_banco_horas(conexao, funcionario)
+        for registro in funcionario.get('documentos_trabalhistas', []):
+            conteudo = json_texto(registro)
+            existente = conexao.execute('SELECT funcionario_id, conteudo FROM documentos_trabalhistas WHERE id = ?',
+                                        (registro['id'],)).fetchone()
+            if existente is None:
+                inserir(conexao, 'documentos_trabalhistas',
+                        {'id': registro['id'], 'funcionario_id': funcionario['id'], 'conteudo': conteudo})
+            elif existente['funcionario_id'] != funcionario['id'] or json.loads(existente['conteudo']) != registro:
+                raise ValueError('O registro trabalhista deve ser preservado. Salve uma nova prévia.')
     conexao.execute('INSERT OR IGNORE INTO ponto_migracao (id) VALUES (1)')
     for regra in dados['regras']:
         campos = {chave: regra[chave] for chave in ('versao', 'empresa', 'categoria', 'inicio', 'fim', 'fonte')}
@@ -90,7 +100,7 @@ def salvar_dados(dados, caminho=ARQUIVO):
                 conferir_banco(conexao)
                 with closing(sqlite3.connect(caminho.with_suffix('.db.bak'))) as backup:
                     conexao.backup(backup)
-                # Bancos criados antes da Fase 4 ganham a tabela de marcações (IF NOT EXISTS).
+                # Bancos existentes recebem as novas tabelas sem recriar as anteriores.
                 conexao.executescript(ESQUEMA.read_text(encoding='utf-8-sig'))
             with conexao:  # commit ao terminar; rollback se ocorrer erro.
                 gravar_registros(conexao, dados)
@@ -120,6 +130,8 @@ def carregar_dados(caminho=ARQUIVO):
         if ponto_novo:
             ponto_novo = conexao.execute('SELECT 1 FROM ponto_migracao').fetchone()
         tem_marcacoes = conexao.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'marcacoes'").fetchone()
+        tem_banco_horas = conexao.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'banco_horas'").fetchone()
+        tem_documentos = conexao.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'documentos_trabalhistas'").fetchone()
         for linha in conexao.execute('SELECT * FROM administradores ORDER BY rowid'):
             dados['admins'].append({'usuario': linha['usuario'], 'senha': json.loads(linha['senha'])})
         for linha in conexao.execute('SELECT * FROM funcionarios ORDER BY id'):
@@ -156,6 +168,16 @@ def carregar_dados(caminho=ARQUIVO):
                     del marcacao['id'], marcacao['funcionario_id']
                     funcionario.setdefault('marcacoes', []).append(marcacao)
             preparar_legado(funcionario)
+            if tem_banco_horas:
+                registros = carregar_banco_horas(conexao, funcionario['id'])
+                if registros:
+                    funcionario['banco_horas'] = registros
+            if tem_documentos:
+                linhas = conexao.execute('SELECT conteudo FROM documentos_trabalhistas WHERE funcionario_id = ? ORDER BY rowid',
+                                         (funcionario['id'],))
+                documentos = [json.loads(linha['conteudo']) for linha in linhas]
+                if documentos:
+                    funcionario['documentos_trabalhistas'] = documentos
             dados['funcionarios'].append(funcionario)
         for linha in conexao.execute('SELECT * FROM regras ORDER BY versao'):
             regra = dict(linha)
@@ -169,3 +191,26 @@ def atualizar_cadastro(conexao, tabela, valores, chave):
     marcadores = ', '.join('?' for _ in valores)
     atualizar = ', '.join(f'{c}=excluded.{c}' for c in valores if c != chave)
     conexao.execute(f'INSERT INTO {tabela} ({colunas}) VALUES ({marcadores}) ON CONFLICT({chave}) DO UPDATE SET {atualizar}', list(valores.values()))
+
+
+def carregar_banco_horas(conexao, funcionario_id):
+    linhas = conexao.execute(
+        'SELECT * FROM banco_horas WHERE funcionario_id = ? ORDER BY rowid', (funcionario_id,)
+    )
+    registros = [dict(linha) for linha in linhas]
+    for registro in registros:
+        del registro['funcionario_id']
+    return registros
+
+
+def salvar_banco_horas(conexao, funcionario):
+    existentes = {r['id']: r for r in carregar_banco_horas(conexao, funcionario['id'])}
+    registros = funcionario.get('banco_horas', [])
+    if existentes.keys() - {r['id'] for r in registros}:
+        raise ValueError('O banco de horas foi atualizado. Recarregue a página antes de salvar.')
+    for registro in registros:
+        anterior = existentes.get(registro['id'])
+        if anterior is None:
+            inserir(conexao, 'banco_horas', {'funcionario_id': funcionario['id'], **registro})
+        elif anterior != registro:
+            raise ValueError('Use um estorno para corrigir o banco de horas.')

@@ -28,3 +28,17 @@ document.querySelectorAll('form[data-escala]').forEach(form => {
   form.querySelectorAll('[data-situacao]').forEach(select => select.addEventListener('change', atualizar));
   atualizar();
 });
+
+document.querySelectorAll('[data-configuracao-divisor]').forEach(configuracao => {
+  const modo = configuracao.querySelector('select[name="modo_divisor"]');
+  const campos = configuracao.querySelector('[data-divisores-especificos]');
+  const atualizar = () => {
+    const especifico = modo.value === 'especifico';
+    campos.hidden = !especifico;
+    campos.querySelectorAll('input').forEach(input => {
+      input.disabled = !especifico;
+    });
+  };
+  modo.addEventListener('change', atualizar);
+  atualizar();
+});

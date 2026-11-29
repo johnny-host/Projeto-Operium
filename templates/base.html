@@ -6,8 +6,8 @@
 {% if g.usuario %}
 <aside class="sidebar"><a class="brand" href="{{ url_for('inicio') }}"><span class="brand-icon">O</span> operium<span class="brand-dot">.</span></a><p class="nav-label">ESPAÇO DE TRABALHO</p>
 <nav><a href="{{ url_for('inicio') }}">Visão geral <span>↗</span></a>
-{% if g.perfil=='administrador' %}<a href="{{ url_for('funcionarios') }}">Funcionários</a><a href="{{ url_for('gestao',acao=8) }}">Escalas</a><a href="{{ url_for('gestao',acao=11) }}">Regras e vigências</a><a href="{{ url_for('funcionarios',acao=17) }}">Consultar ponto</a>
-{% else %}<a href="{{ url_for('detalhe',identificador=g.usuario.id) }}">Meus dados</a><a href="{{ url_for('escala',identificador=g.usuario.id) }}">Minha escala</a><a href="{{ url_for('ponto',identificador=g.usuario.id) }}">Meu ponto</a>{% endif %}</nav>
+{% if g.perfil=='administrador' %}<a href="{{ url_for('funcionarios') }}">Funcionários</a><a href="{{ url_for('gestao',acao=8) }}">Escalas</a><a href="{{ url_for('gestao',acao=11) }}">Regras e vigências</a><a href="{{ url_for('funcionarios',acao=17) }}">Consultar ponto</a><a href="{{ url_for('funcionarios',acao=18) }}">Banco de horas</a><a href="{{ url_for('funcionarios',acao=19) }}">Remuneração</a>
+{% else %}<a href="{{ url_for('detalhe',identificador=g.usuario.id) }}">Meus dados</a><a href="{{ url_for('escala',identificador=g.usuario.id) }}">Minha escala</a><a href="{{ url_for('ponto',identificador=g.usuario.id) }}">Meu ponto</a><a href="{{ url_for('banco_horas',identificador=g.usuario.id) }}">Meu banco de horas</a><a href="{{ url_for('folha',identificador=g.usuario.id) }}">Minha remuneração</a>{% endif %}</nav>
 <div class="sidebar-bottom"><span class="avatar">{{ (g.usuario.usuario if g.perfil=='administrador' else g.usuario.nome)[:1] }}</span><div><strong>{{ g.usuario.usuario if g.perfil=='administrador' else g.usuario.nome }}</strong><small>{{ 'Administrador' if g.perfil=='administrador' else 'Funcionário' }}</small></div><form method="post" action="{{ url_for('sair') }}">{{ csrf() }}<button class="logout" title="Sair">↪</button></form></div></aside>
 {% endif %}
 <main class="{{ 'workspace' if g.usuario else 'public' }}">

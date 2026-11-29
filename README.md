@@ -8,7 +8,7 @@ A proposta do projeto é desenvolver um sistema para gestão de colaboradores e 
 
 O sistema busca facilitar o trabalho de pequenos gestores e administradores que ainda realizam esse controle manualmente por planilhas, reduzindo cálculos repetitivos e possíveis erros. O administrador poderá cadastrar colaboradores com informações como nome, cargo, salário-base, data de admissão, carga horária e regime de trabalho, como 5x2, 6x1 ou 12x36.
 
-Nesta primeira versão, o sistema não funcionará como ponto eletrônico. Horas extras, horas debitadas e movimentações do banco de horas serão informadas manualmente pelo gestor, e o programa realizará os cálculos automaticamente.
+O Operium registra o ponto, apura a diferença em relação à escala e permite ao gestor confirmar a destinação das horas no banco de horas.
 
 Entre as funções previstas estão cadastro de colaboradores, cálculo do valor da hora, horas extras, horas debitadas, banco de horas, remuneração simplificada, INSS, FGTS e geração de relatórios mensais.
 
@@ -72,7 +72,7 @@ As regras guardam empresa, categoria, versão, vigência, referência do acordo 
 
 - Limites diário e semanal, intervalo mínimo e quantidade de horas acima da qual ele é exigido.
 - Descanso entre turnos, descanso contínuo para o DSR e limite diário de horas extras.
-- Percentual de hora extra, adicional noturno e divisor mensal, reservados para os cálculos financeiros futuros.
+- Percentual de hora extra, adicional noturno e divisor mensal, usados na prévia da folha. Para o divisor, escolha **Automático pela jornada** ou **Específico por escala**. Escalas comuns com campo em branco usam a carga semanal. Para 12x36, informe o divisor aplicável no modo específico. A opção 11 exibe os valores por escala e identifica o valor único das versões antigas.
 
 Não se permite sobreposição de vigências para a mesma empresa/categoria. Uma versão nova não sobrescreve a anterior. Os relatórios selecionam a regra aplicável pela data de entrada de cada turno; quando falta uma regra, mostram essa ausência. Nesta etapa as versões são somente adicionadas; não há tela de correção de versão já cadastrada.
 
@@ -82,7 +82,7 @@ Totais semanais usam segunda a domingo. Semanas incompletas ou com datas sem esc
 
 O limite fixo de 44 horas foi retirado do cadastro. Ele agora aceita uma carga positiva até o limite físico de 168 horas na semana, e o planejamento é comparado com os limites configurados. Isso não autoriza jornadas de qualquer duração.
 
-O sistema possui **jornada planejada e lançamentos manuais de jornada realizada**, sem ponto eletrônico. Faltam banco de horas, cálculo financeiro, critérios específicos para domingos/feriados, hora noturna reduzida e múltiplas faixas de intervalo. Feriados são informados manualmente, sem calendário automático. O histórico salarial foi retirado do escopo por decisão do projeto. Os cálculos de 13º e férias serão implementados posteriormente.
+O sistema possui jornada planejada, lançamentos manuais, ponto, banco de horas e prévias de folha mensal, férias, 13º e rescisão. Os feriados são informados na escala. O salário usado na prévia pode ser confirmado para a competência correspondente.
 
 A referência de estudo é a [CLT no Portal Planalto](https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm), especialmente os arts. 58, 59, 59-A, 66, 67, 71 e 73. A aplicação depende do regime e dos instrumentos coletivos; os alertas do programa não certificam conformidade trabalhista.
 
@@ -138,44 +138,44 @@ O módulo `ponto.py` registra marcações e apura o realizado. Ele só lê cadas
 
 **Ocorrências:** atraso, entrada antecipada, saída antecipada ou tardia, intervalo menor que o configurado, limite diário e excedente de horas extras, descanso entre jornadas, turno sem saída, intervalo sem retorno, marcação em folga/DSR/dia sem escala e ausência de marcação em dia de trabalho previsto (dias já passados).
 
-**Limites:** a diferença diária é informativa, sem saldo acumulado nem banco de horas. As jornadas lançadas manualmente (opções 14/15) continuam separadas das marcações de ponto. Um intervalo por turno; datas sem escala não geram ocorrência de ausência. Os alertas auxiliam a conferência e não certificam conformidade trabalhista.
+As diferenças diárias ficam disponíveis para conferência e lançamento pela opção 18 do Flask. As jornadas lançadas manualmente (opções 14/15) continuam separadas das marcações de ponto. A apuração considera um intervalo por turno e verifica ausência em dias com previsão de trabalho.
 
 
 ### Interface web com Flask
 
-O frontend usa Azul Petróleo `#0C4651` e Ouro Suave `#F2C94C`. A tela de entrada pede o perfil Funcionário ou Administrador, o identificador e a senha. As credenciais existentes continuam válidas. O painel administrativo oferece as 17 ações; o funcionário consulta os próprios dados, escala, jornadas e ponto, troca a senha e registra o horário atual.
+O frontend usa Azul Petróleo `#0C4651` e Ouro Suave `#F2C94C`. A tela de entrada pede o perfil Funcionário ou Administrador, o identificador e a senha. O painel administrativo oferece 19 opções. O funcionário consulta os próprios registros, inclusive as prévias de remuneração que o administrador guardou.
 
-Para iniciar no PowerShell, dentro da pasta do projeto:
+No Windows, dê dois cliques em **Iniciar Operium.cmd** na pasta do projeto. Deixe a janela aberta e acesse `http://127.0.0.1:5000`. Ao salvar um arquivo Python, o Flask recarrega o servidor automaticamente. Atualize a página do navegador (F5) para conferir alterações em Python, HTML ou CSS. Para encerrar, pressione Ctrl+C na janela do servidor.
+
+Se a pasta `.venv` ainda precisar ser preparada, faça a primeira instalação no PowerShell, dentro da pasta do projeto.
 
 ```powershell
-# Na primeira instalação (o ambiente local já foi preparado nesta máquina):
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
-# Nas próximas vezes, basta:
-.\.venv\Scripts\python.exe app.py
 ```
 
-Mantenha o terminal aberto e acesse `http://127.0.0.1:5000` no navegador. Para encerrar, pressione Ctrl+C no terminal. Não é necessário ativar o ambiente virtual: os comandos já indicam qual Python usar. O modo terminal continua disponível com `python main.py`.
+Se preferir iniciar pelo PowerShell, use `.\.venv\Scripts\python.exe -B app.py --recarregar`. O modo terminal continua disponível com `python main.py`.
 
 A aplicação usa o mesmo `dados/operium.db`. Feche o modo terminal antes de usar o frontend. Como a persistência ainda salva um retrato completo dos dados, use localmente uma instância por vez, sem alterações simultâneas por várias pessoas. O servidor inicia somente em 127.0.0.1, com debug desligado; esta etapa é voltada ao desenvolvimento local.
 
 **Roteiro prático para entender Flask:**
 
-1. Abra `app.py` e encontre `@app.route('/login', methods=['GET', 'POST'])`. A rota liga uma URL a uma função Python. GET abre a tela; POST recebe o formulário.
+1. Abra `app.py` e acompanhe a configuração e o registro das rotas. Abra `rotas_cadastro.py` e encontre `@app.route('/login', methods=['GET', 'POST'])`. A rota liga uma URL a uma função Python. GET abre a tela e POST recebe o formulário.
 2. Abra `templates/login.html`. Os campos têm nomes como `perfil` e `identificador`, lidos pelo Python com `request.form.get(...)`.
 3. Depois da validação, `session` guarda apenas o perfil e o identificador, sem senha. `redirect(url_for('inicio'))` leva ao painel correto.
 4. `render_template()` combina o HTML com dados Python. Os trechos `{{ ... }}` mostram valores; `{% for ... %}` e `{% if ... %}` constroem listas e condições no HTML.
 5. `templates/base.html` contém o layout reutilizado pelas outras páginas. `static/style.css` controla cores, tamanhos e adaptação a telas pequenas. `static/interface.js` faz confirmações e exibe os campos do tipo de escala selecionado.
 6. `web_formularios.py` converte os valores dos formulários para o formato que as funções existentes esperam. Os cadastros e lançamentos são validados novamente no servidor antes de salvar.
 
-Os formulários de alteração possuem um token de proteção vinculado à sessão. As rotas conferem o perfil e o ID: digitar a URL de outro funcionário não libera seus dados. Reiniciar o servidor encerra as sessões anteriores. O primeiro administrador pode ser cadastrado pelo navegador quando o banco ainda não tem administradores; as próximas contas são criadas pelo administrador na opção 5.
+Os formulários de alteração possuem um token de proteção vinculado à sessão. As rotas conferem o perfil e o ID. A recarga automática preserva o login enquanto a mesma janela do servidor estiver aberta. Encerrar a janela e iniciar outra sessão do servidor exige entrar novamente. O primeiro administrador é cadastrado pelo navegador quando o banco está vazio. As próximas contas são criadas pelo administrador na opção 5.
+
+As rotas de escalas e regras estão em `rotas_gestao.py`. Ponto e banco de horas estão em `rotas_ponto.py`, e remuneração e direitos em `rotas_folha.py`. As rotas compartilham as verificações de acesso em `web_acesso.py`.
 
 No cadastro web de escalas, os sete dias aparecem em colunas com campos compactos. Entrada, saída e intervalo usam HH:MM (intervalo 01:00 = 60 minutos; 00:00 = sem pausa). O servidor converte a duração do intervalo para minutos antes de salvar. Dias de folga/DSR desabilitam os horários; 12x36 exibe apenas o plantão. Em telas menores, role a semana horizontalmente.
 
 No frontend, seleção de funcionário e edição substituem as perguntas do terminal. A edição mostra os dados atuais e altera um campo por vez; exige confirmação. Escalas usam datas e horários HTML, convertidos para os formatos já usados pelo Operium. O ajuste diário e a correção de jornada mantêm suas regras anteriores, com autorização explícita para substituir um turno existente. A consulta da escala exibe os dias, total previsto e alertas básicos diários/de descanso; a avaliação semanal detalhada continua disponível na opção 9 do terminal.
 
-As jornadas manuais completas e as marcações de ponto continuam sendo registros separados. A marcação manual acrescenta um evento; não altera nem exclui eventos anteriores. Percentuais e divisor cadastrados nas regras ainda não calculam pagamentos.
+As jornadas manuais completas e as marcações de ponto continuam sendo registros separados. A marcação manual acrescenta um evento. A prévia mensal usa o ponto, o banco de horas e os parâmetros da regra vigente em cada dia.
 
 Para testar a interface sem usar seu banco real:
 
@@ -200,10 +200,46 @@ Bancos antigos são lidos normalmente e copiados para o novo formato na próxima
 
 Inclusões manuais na opção 16 guardam o usuário do administrador. O registro do funcionário, o complemento manual e os tratamentos disparam uma conferência automática da data e do dia anterior (para alcançar a virada da meia-noite). Para ausências em um período maior, use o botão de conferência do período. Consultar uma página não altera o banco. O funcionário pode consultar os próprios originais, tratamentos e conferências, mas não pode executar as ações administrativas.
 
-Na opção 10, existem **Tolerância da diferença diária** e **Tolerância de entrada/saída**, em minutos inteiros de 0 a 60. Regras antigas usam 5 minutos como compatibilidade; versões novas podem receber outros valores. Diferenças iguais ou menores que o limite não geram extra/débito; acima dele, a diferença completa é informada. Não existe cálculo de pagamento ou banco de horas. Trabalho sem escala é mostrado sem calcular extra/débito automaticamente contra zero previsto.
+Na opção 10, existem **Tolerância da diferença diária** e **Tolerância de entrada/saída**, em minutos inteiros de 0 a 60. Regras antigas usam 5 minutos como compatibilidade. A apuração informa a diferença inteira quando ela ultrapassa a tolerância. Trabalho sem escala aparece apenas para conferência.
 
 A coleta permite os quatro tipos de evento mesmo quando a sequência está incorreta ou o minuto se repete: o fato é preservado e a apuração indica a inconsistência. Turnos inconsistentes não produzem diferença calculável até o tratamento; datas/horários inválidos, futuros, anteriores à admissão ou acesso de funcionário inativo ainda são recusados. O protótipo continua tratando um intervalo por turno; múltiplos intervalos incoerentes ficam registrados para conferência.
 
 O formulário de regras, os novos fluxos administrativos e os históricos estão no frontend. O terminal mantém as marcações, complementos manuais com autor, regras/tolerâncias e salvamento das conferências administrativas. Desconsideração e classificação são feitas pela tela web.
 
 Novos arquivos para estudar: `ponto_dados.py` reúne a persistência dos registros preservados; `ponto_tratamento.py` reúne tratamentos e conferências; `templates/tratamentos_ponto.html` apresenta esses recursos. As horas normais separadas, AFD/AEJ e adequação REP-P permanecem fora do escopo desta entrega.
+
+### Banco de horas (Fase 5)
+
+1. No Flask, cadastre o prazo de compensação na opção **10**, ou defina-o pela opção **11** se a versão existente estiver sem prazo. O prazo pode ser em dias corridos, meses de calendário ou até o fim do mês da jornada. Use o prazo do acordo que se aplica à empresa e à função. [CLT, art. 59](https://planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm)
+2. Abra **18 — Banco de horas**, selecione o funcionário e confira a data. A tela usa a apuração do ponto com a escala, as tolerâncias e os tratamentos daquela jornada.
+3. Se houver excedente, informe quantos minutos vão para compensação. O restante fica encaminhado para pagamento de hora extra. Para encaminhar tudo, use zero. Se houver déficit apurado, confirme o débito integral.
+4. Confira o saldo e os vencimentos. Entradas opostas de datas compatíveis são compensadas pela ordem de vencimento. O prazo inclui o próprio dia do vencimento. O saldo mostra somente os minutos no prazo, e a lista identifica o restante vencido.
+5. Se corrigir o ponto depois do lançamento, estorne o original com um motivo e confira a data novamente. O lançamento e o estorno ficam no histórico.
+
+O funcionário consulta a própria conta em **Meu banco de horas**. O módulo `banco_horas.py` calcula o saldo em minutos. A tabela `banco_horas` guarda cada lançamento com a data, a origem, o responsável, o vencimento e a referência à conferência do ponto. Ela é criada no primeiro salvamento em bancos anteriores. O lançamento para pagamento registra os minutos a encaminhar à folha.
+
+Execute os testes da Fase 5 em um SQLite temporário.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_banco_horas.py -v
+```
+
+### Remuneração e direitos (Fases 6 e 7)
+
+Abra **19 — Remuneração e direitos**, selecione um funcionário e escolha **Folha mensal**, **Férias**, **13º salário** ou **Rescisão**. Depois de calcular, use **Guardar prévia no histórico**. O SQLite preserva cada prévia e o funcionário pode consultar a própria conta em **Minha remuneração**.
+
+- **Folha mensal.** Confira o salário da competência, a forma de remuneração e o calendário da escala. As horas extras vêm das destinações para pagamento da opção 18. A tabela de jornada permite conferir minutos extras noturnos e incidência em dobro ou somente do adicional. Informe os valores de DSR e de outras verbas quando a convenção ou a apuração do RH exigir outro cálculo.
+- **Férias.** Informe o período contado desde a admissão, as faltas injustificadas, a média aplicável e os dias já usados. A prévia mostra o terço, o abono solicitado, os prazos e a dobra dos dias de gozo após o fim concessivo. Confira fracionamento, hipóteses de perda do período e rateio por competência com o RH.
+- **13º.** Informe os valores variáveis conforme a parcela. Inclua os reflexos das horas extras habituais no DSR quando aplicáveis. A base de INSS fica separada do salário mensal. Use o ajuste de dezembro para comparar o novo total com a prévia baseada nas variáveis até novembro.
+- **Rescisão.** Informe dias de saldo, férias adquiridas e vencidas, médias e base rescisória oficial do FGTS. Confira a projeção do aviso e o acordo aplicável. A simulação evita alterar a situação do funcionário.
+- **Avisos.** A tela de ponto mostra excesso de jornada, intervalos, repouso e alterações na apuração. A edição registra justificativa, data e responsável quando houver redução salarial, aumento de carga ou mudança de jornada, regime ou admissão. São sinais para conferência. O motivo e a legislação aplicável determinam se houve irregularidade.
+
+A prévia cobre vínculos urbanos CLT e de aprendizagem dentro dos casos descritos. Use folhas oficiais para verificar vínculos simultâneos, afastamentos, convenções, trabalho rural, regimes especiais, férias em mais de uma competência e cálculos rescisórios de exceção. O aplicativo guarda estimativas e valores informados. O recolhimento de guias e o envio ao eSocial ocorrem no fluxo oficial.
+
+O INSS é parametrizado em `tabelas_inss.json`, com as portarias de 2025 e 2026. Adicione uma tabela oficial antes de calcular uma nova competência anual. A estimativa de IRRF usa os valores de 2026. A transição de jornada da EC 141/2026 e seus efeitos sobre divisor e repouso são consultados pela data. Confira o calendário e a norma coletiva nas semanas de transição, e revise as cautelares e regras especiais quando aplicáveis. [INSS](https://www.gov.br/inss/pt-br/direitos-e-deveres/inscricao-e-contribuicao/tabela-de-contribuicao-mensal/) · [Receita Federal](https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026) · [EC 141/2026](https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc141.htm) · [Portaria MTE 2.041/2026](https://www.gov.br/trabalho-e-emprego/pt-br/noticias-e-conteudo/2026/novembro/governo-federal-publica-portaria-com-regras-complementares-para-aplicacao-da-escala-5x2/)
+
+Para estudar o código, comece por `folha.py` para a apuração mensal, `encargos.py` para rubricas e tributos, `direitos.py` para férias, 13º e rescisão, e `jornada_alertas.py` para a conferência do ponto.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_folha_direitos.py -v
+```

@@ -1,4 +1,4 @@
-"""Escalas planejadas por funcionário. Não representam registro de ponto."""
+"""Escalas planejadas pelo Adminastro. Não representam registro de ponto, essa função é definida em ponto.py."""
 from datetime import datetime, timedelta
 from funcionarios import selecionar_funcionario
 from jornada import (

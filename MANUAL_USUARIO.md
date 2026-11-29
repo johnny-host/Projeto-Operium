@@ -167,7 +167,7 @@ Define parâmetros que os relatórios usam para conferir as jornadas. Informe em
 | Adicional de hora extra | Percentual; armazenado, sem cálculo de pagamento nesta versão |
 | Limite diário de horas extras | Horas acima do limite diário; pode gerar alerta de excedente |
 | Adicional noturno | Percentual; armazenado, sem cálculo financeiro nesta versão |
-| Divisor mensal | Número usado futuramente no cálculo do valor da hora; precisa ser positivo |
+| Divisor mensal | Automático pela carga semanal ou específico para uma escala. Informe um divisor positivo no modo específico. |
 | Referência do acordo/convenção ou observação | Texto obrigatório para identificar a origem da configuração |
 
 **Vigência** é o intervalo de datas em que aquela regra se aplica. A seleção é feita por empresa, categoria e data; a escala precisa usar a mesma combinação de empresa/categoria. Maiúsculas e minúsculas são normalizadas, mas nomes diferentes não são associados automaticamente.
@@ -315,7 +315,7 @@ Use dados de teste separados dos registros reais. Os números abaixo são um cen
 
 1. **Opção 1:** cadastre um funcionário de teste, com nascimento/admissão coerentes e admissão até 16/11/2026. Informe CPF válido e não repetido. Escolha jornada 5x2, carga 40 e anote o ID. O ID não será necessariamente 1.
 2. **Opção 10:** cadastre uma regra para empresa `Teste Manual` e categoria `Equipe Demo`, vigente de 16/11/2026 a 22/11/2026. Se já existir uma nesse grupo/período, consulte pela 11 ou use outro nome de grupo.
-3. Para o exercício, informe, na ordem: limite diário `8`; semanal `40`; intervalo mínimo `60`; exigir intervalo acima de `6`; descanso entre turnos `11`; DSR `24`; percentual extra `50`; limite extra `2`; noturno `20`; divisor `200`; referência `Cenário fictício de teste`. Confirme.
+3. Para o exercício, informe limite diário `8`, semanal `40`, intervalo mínimo `60`, exigir intervalo acima de `6`, descanso entre turnos `11`, DSR `24`, percentual extra `50`, limite extra `2` e noturno `20`. Escolha o divisor automático ao responder `n` à pergunta sobre divisor específico por escala. Informe tolerância diária `5`, tolerância de entrada/saída `5` e referência `Cenário fictício de teste`. Confirme.
 4. **Opção 8:** crie escala de 16/11/2026 a 22/11/2026 para o ID, com exatamente a mesma empresa/categoria. Segunda a sexta: trabalho 08:00–17:00, intervalo 60. Sábado: folga. Domingo: DSR. Confirme.
 5. **Opção 9:** consulte esse período. O total da semana deve ser 40h; o de segunda-feira, 8h.
 6. **Opção 16:** registre para 16/11/2026 as quatro marcações 08:00 (entrada), 12:00 (saída para intervalo), 13:00 (volta), 17:00 (saída), com motivo `Teste do manual` em cada uma. A data é passada em relação à elaboração deste manual.

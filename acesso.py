@@ -1,4 +1,4 @@
-"""Uma entrada comum, com perfil identificado após validar a senha."""
+"""Uma entrada comum, com perfil identificado após criar a conta e a senha."""
 from getpass import getpass
 from administrador import buscar_admin
 from funcionarios import buscar_funcionario
@@ -26,8 +26,6 @@ def login_geral(admins, funcionarios):
             return acessos[0]
 
         if len(acessos) == 2:
-            # Um usuário de administrador antigo pode ser igual a um ID.
-            # Só oferecemos os dois perfis se a senha foi validada para ambos.
             print("Essas credenciais correspondem a dois acessos.")
             opcao = input("1 - Administrador, 2 - Funcionário, 0 - Cancelar: ").strip()
             if opcao == "0":
