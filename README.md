@@ -169,6 +169,8 @@ A aplicação usa o mesmo `dados/operium.db`. Feche o modo terminal antes de usa
 
 Os formulários de alteração possuem um token de proteção vinculado à sessão. As rotas conferem o perfil e o ID. A recarga automática preserva o login enquanto a mesma janela do servidor estiver aberta. Encerrar a janela e iniciar outra sessão do servidor exige entrar novamente. O primeiro administrador é cadastrado pelo navegador quando o banco está vazio. As próximas contas são criadas pelo administrador na opção 5.
 
+O login web bloqueia o perfil e usuário ou ID por 5 minutos na quinta tentativa incorreta. Antes do bloqueio, uma entrada bem-sucedida ou 5 minutos sem novas falhas limpa a contagem. O bloqueio fica no SQLite e vale entre abas e reinícios do servidor. Cada requisição autenticada compara a versão da senha da sessão com a credencial atual. Depois de trocar ou redefinir a senha, os acessos daquele usuário pedem um novo login.
+
 As rotas de escalas e regras estão em `rotas_gestao.py`. Ponto e banco de horas estão em `rotas_ponto.py`, e remuneração e direitos em `rotas_folha.py`. As rotas compartilham as verificações de acesso em `web_acesso.py`.
 
 No cadastro web de escalas, os sete dias aparecem em colunas com campos compactos. Entrada, saída e intervalo usam HH:MM (intervalo 01:00 = 60 minutos; 00:00 = sem pausa). O servidor converte a duração do intervalo para minutos antes de salvar. Dias de folga/DSR desabilitam os horários; 12x36 exibe apenas o plantão. Em telas menores, role a semana horizontalmente.

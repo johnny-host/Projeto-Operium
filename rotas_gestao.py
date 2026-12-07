@@ -5,13 +5,32 @@ from flask import abort, flash, g, redirect, render_template, request, url_for
 
 from escalas import alertas_planejamento, gerar_planejamento
 from funcionarios import buscar_funcionario
-from jornada import converter_data, minutos_trabalhados
+from jornada import DIAS_SEMANA, converter_data, minutos_trabalhados
 from ponto_tratamento import conferir_evento
 from regras import definir_prazo_compensacao
 from web_acesso import exigir_admin, exigir_login, pessoa_autorizada, salvar
 from web_formularios import (
     TITULOS, campos_acao, data_formulario, executar_acao, nova_senha, periodo_valido,
 )
+
+MESES = (
+    'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
+)
+
+
+def agrupar_semanas_da_escala(linhas):
+    semanas = {}
+    for linha in linhas:
+        dia = linha['data']
+        # A primeira semana termina no primeiro domingo do mês.
+        numero = (dia.day - 1 + dia.replace(day=1).weekday()) // 7 + 1
+        chave = (dia.year, dia.month, numero)
+        semana = semanas.setdefault(chave, {
+            'numero': numero, 'mes': MESES[dia.month - 1], 'ano': dia.year, 'linhas': [],
+        })
+        semana['linhas'].append(linha)
+    return list(semanas.values())
 
 
 def resumir_jornadas(pessoa, inicio, fim):
@@ -102,7 +121,9 @@ def registrar_rotas_gestao(app):
         except ValueError as erro:
             flash(str(erro), 'erro')
         return render_template(
-            'escala.html', funcionario=pessoa, inicio=inicio, fim=fim, linhas=linhas, alertas=alertas,
+            'escala.html', funcionario=pessoa, inicio=inicio, fim=fim, alertas=alertas,
+            semanas=agrupar_semanas_da_escala(linhas), dias_semana=DIAS_SEMANA,
+            total_previsto=sum(linha['minutos'] for linha in linhas),
         )
 
     @app.get('/minhas-jornadas')

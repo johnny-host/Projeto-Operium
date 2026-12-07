@@ -3,6 +3,12 @@ CREATE TABLE IF NOT EXISTS administradores (
     usuario TEXT PRIMARY KEY COLLATE NOCASE,
     senha TEXT NOT NULL CHECK(json_valid(senha))
 );
+CREATE TABLE IF NOT EXISTS tentativas_login (
+    chave TEXT PRIMARY KEY,
+    erros INTEGER NOT NULL,
+    expira_em INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tentativas_login_expiracao ON tentativas_login(expira_em);
 CREATE TABLE IF NOT EXISTS funcionarios (
     id INTEGER PRIMARY KEY CHECK(id > 0),
     nome TEXT NOT NULL,

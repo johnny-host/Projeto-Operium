@@ -1,1 +1,52 @@
-{% extends 'base.html' %}{% block conteudo %}<span class="eyebrow">PLANEJAMENTO</span><h1>Escala de {{ funcionario.nome }}</h1><p class="muted">Dias e horários previstos. Consulte o ponto para ver o realizado.</p><form class="filter panel">{% include 'periodo.html' %}<button class="button">Consultar</button></form><div class="table-wrap panel"><table><thead><tr><th>Data</th><th>Situação</th><th>Horário</th><th>Intervalo</th><th>Previsto</th></tr></thead><tbody>{% for l in linhas %}<tr><td>{{ l.data.strftime('%d/%m/%Y') }}</td><td>{{ l.turno.status }}{% if l.turno.feriado %} · Feriado{% endif %}</td><td>{{ l.turno.get('entrada','—') }} / {{ l.turno.get('saida','—') }}</td><td>{{ l.turno.get('intervalo',0) }} min</td><td>{{ formatar_minutos(l.minutos) }}</td></tr>{% else %}<tr><td colspan="5">Escolha um período válido.</td></tr>{% endfor %}</tbody></table><p class="table-total">Total previsto: {{ formatar_minutos(linhas|sum(attribute='minutos')) }}</p></div>{% if alertas %}<section class="panel"><h2>Conferência do planejamento</h2>{% for alerta in alertas %}<p class="occurrence">{{ alerta }}</p>{% endfor %}<p class="help">Alertas auxiliam a conferência. Os totais financeiros ainda não são calculados.</p></section>{% endif %}{% endblock %}
+{% extends 'base.html' %}
+{% block conteudo %}
+<span class="eyebrow">PLANEJAMENTO</span>
+<h1>Escala de {{ funcionario.nome }}</h1>
+<p class="muted">Dias e horários previstos. Consulte o ponto para ver o realizado.</p>
+<form class="filter panel">
+  {% include 'periodo.html' %}
+  <button class="button">Consultar</button>
+</form>
+
+{% for semana in semanas %}
+<details class="panel semana-escala"{% if loop.first %} open{% endif %}>
+  <summary>
+    <strong>Semana {{ semana.numero }} de {{ semana.mes }} de {{ semana.ano }}</strong>
+    <span class="muted">
+      {{ semana.linhas[0].data.strftime('%d/%m') }}{% if semana.linhas|length > 1 %} a {{ semana.linhas[-1].data.strftime('%d/%m') }}{% endif %}
+      · {{ formatar_minutos(semana.linhas|sum(attribute='minutos')) }} previstas
+    </span>
+  </summary>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Data</th><th>Situação</th><th>Horário</th><th>Intervalo</th><th>Previsto</th></tr></thead>
+      <tbody>
+        {% for linha in semana.linhas %}
+          <tr>
+            <td>{{ linha.data.strftime('%d/%m/%Y') }} · {{ dias_semana[linha.data.weekday()] }}</td>
+            <td>{{ linha.turno.status }}{% if linha.turno.feriado %} · Feriado{% endif %}</td>
+            <td>{{ linha.turno.get('entrada', '—') }} / {{ linha.turno.get('saida', '—') }}</td>
+            <td>{{ linha.turno.get('intervalo', 0) }} min</td>
+            <td>{{ formatar_minutos(linha.minutos) }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% else %}
+<p class="panel">Escolha um período válido.</p>
+{% endfor %}
+
+{% if semanas %}
+<p class="table-total">Total previsto no período · {{ formatar_minutos(total_previsto) }}</p>
+{% endif %}
+
+{% if alertas %}
+<section class="panel">
+  <h2>Conferência do planejamento</h2>
+  {% for alerta in alertas %}<p class="occurrence">{{ alerta }}</p>{% endfor %}
+  <p class="help">Alertas auxiliam a conferência. Os totais financeiros ainda não são calculados.</p>
+</section>
+{% endif %}
+{% endblock %}

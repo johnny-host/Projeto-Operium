@@ -1,5 +1,7 @@
 """Preparo das requisições e permissões compartilhadas pelas rotas."""
 from functools import wraps
+from hmac import digest
+from json import dumps
 from secrets import compare_digest, token_hex
 
 from flask import abort, current_app, g, redirect, request, session, url_for
@@ -7,6 +9,14 @@ from flask import abort, current_app, g, redirect, request, session, url_for
 from administrador import buscar_admin
 from armazenamento import carregar_dados, salvar_dados
 from funcionarios import buscar_funcionario
+
+
+def versao_da_senha(credencial):
+    chave = current_app.secret_key
+    if isinstance(chave, str):
+        chave = chave.encode()
+    conteudo = dumps(credencial, sort_keys=True).encode()
+    return digest(chave, b'operium:senha:' + conteudo, 'sha256').hex()
 
 
 def preparar_requisicao():
@@ -25,6 +35,19 @@ def preparar_requisicao():
         funcionario = buscar_funcionario(g.dados['funcionarios'], identificador)
         if funcionario and funcionario['status'] == 'ativo':
             g.usuario = funcionario
+
+    if g.perfil:
+        credencial = g.usuario.get('senha') if g.usuario else None
+        versao = session.get('versao_senha')
+        if (
+            not credencial or not isinstance(versao, str) or not versao.isascii()
+            or not compare_digest(versao, versao_da_senha(credencial))
+        ):
+            session.clear()
+            session['csrf'] = token_hex(24)
+            g.usuario = None
+            g.perfil = None
+
 
 def exigir_login(funcao):
     @wraps(funcao)

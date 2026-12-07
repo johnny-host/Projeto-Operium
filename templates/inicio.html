@@ -1,5 +1,9 @@
 {% extends 'base.html' %}{% block conteudo %}
-<div class="heading"><div><span class="eyebrow">VISÃO GERAL</span><h1>Uma boa gestão começa aqui.</h1><p class="muted">{{ 'Acompanhe sua equipe e organize as próximas ações.' if g.perfil=='administrador' else 'Consulte sua rotina e registre seu ponto com facilidade.' }}</p></div><span class="round-mark">O<span>•</span></span></div>
+<div class="heading">
+  <div><span class="eyebrow">VISÃO GERAL</span><h1>Uma boa gestão começa aqui.</h1><p class="muted">{{ 'Acompanhe sua equipe e organize as próximas ações.' if g.perfil=='administrador' else 'Consulte sua rotina e registre seu ponto com facilidade.' }}</p></div>
+  <img class="overview-logo" src="{{ url_for('static', filename='logo-operium-transparente.png') }}"
+       alt="" width="84" height="84">
+</div>
 {% if g.perfil=='administrador' %}
 <div class="metrics"><div class="metric"><span>Funcionários cadastrados</span><strong>{{ g.dados.funcionarios|length }}</strong><small>Seu time em um só lugar</small></div><div class="metric"><span>Funcionários ativos</span><strong>{{ g.dados.funcionarios|selectattr('status','equalto','ativo')|list|length }}</strong><small>Cadastros liberados para acesso</small></div><div class="metric"><span>Versões de regras</span><strong>{{ g.dados.regras|length }}</strong><small>Parâmetros por vigência</small></div></div>
 <div class="section-title"><h2>Seu menu de trabalho</h2></div>

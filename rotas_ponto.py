@@ -1,10 +1,11 @@
 """Rotas de marcação de ponto, tratamentos e banco de horas."""
 from datetime import datetime, timedelta
+import re
 
 from flask import abort, flash, g, redirect, render_template, request, url_for
 
 from banco_horas import conferir_dia, estornar, lancar_dia, resumo_banco
-from jornada import converter_data
+from jornada import converter_data, formatar_minutos
 from jornada_alertas import alertas_jornada
 from ponto import apurar_periodo, criar_marcacao, registrar_marcacao, tipos_permitidos
 from ponto_tratamento import conferir_evento, guardar_conferencia, marcacoes_efetivas, tratar
@@ -61,6 +62,14 @@ def tratar_ponto_administrativo(pessoa, agora):
 
 
 def registrar_rotas_ponto(app):
+    @app.template_filter('horario_do_aviso')
+    def horario_do_aviso(aviso):
+        if not aviso.startswith(('Atraso de ', 'Entrada ', 'Saída ')):
+            return aviso
+        return re.sub(r'([0-9]+) min\b',
+                      lambda duracao: formatar_minutos(int(duracao[1]), separador=':'),
+                      aviso, count=1)
+
     @app.route('/funcionarios/<int:identificador>/ponto', methods=['GET', 'POST'])
     @exigir_login
     def ponto(identificador):

@@ -13,6 +13,21 @@
 <form method="post">{{ csrf() }}<input type="hidden" name="acao" value="justificar"><input type="hidden" name="inicio" value="{{ inicio }}"><input type="hidden" name="fim" value="{{ fim }}"><label>Data<input type="date" name="data" required></label><label>Classificação<select name="classificacao"><option value="pendente">Pendente de conferência</option><option value="injustificada">Falta / déficit injustificado</option><option value="abonada">Abono integral do déficit do dia</option><option value="atestado">Atestado — abono integral do dia</option></select></label><label>Motivo<input name="motivo" required></label><button class="button">Salvar classificação</button></form>
 </section></div>
 {% endif %}
-<section class="panel"><h2>Marcações originais preservadas</h2><p class="help">A apuração pode desconsiderar um evento, mas seus dados continuam aqui.</p><div class="table-wrap"><table><thead><tr><th>Data / hora</th><th>Tipo</th><th>ID</th><th>Registrado em / responsável</th></tr></thead><tbody>{% for m in funcionario.get('marcacoes',[]) %}<tr><td>{{ m.data }} {{ m.hora }}</td><td>{{ rotulos[m.tipo] }}</td><td>{{ m.id }}</td><td>{{ m.registrado_em }}<br>{{ m.responsavel }}</td></tr>{% else %}<tr><td colspan="4">Nenhum evento original.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="panel">
+  <h2>Marcações originais preservadas</h2>
+  <p class="help">A apuração pode desconsiderar um evento, mas seus dados continuam aqui.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Data / hora</th><th>Tipo</th><th>Registrado em / responsável</th></tr></thead>
+      <tbody>
+        {% for m in funcionario.get('marcacoes', []) %}
+        <tr><td>{{ m.data }} {{ m.hora }}</td><td>{{ rotulos[m.tipo] }}</td><td>{{ m.registrado_em }}<br>{{ m.responsavel }}</td></tr>
+        {% else %}
+        <tr><td colspan="3">Nenhum evento original.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 <section class="panel"><h2>Tratamentos administrativos</h2><div class="table-wrap"><table><thead><tr><th>Data tratada</th><th>Tratamento</th><th>Motivo</th><th>Responsável / registro</th></tr></thead><tbody>{% for t in funcionario.get('tratamentos',[])|reverse %}<tr><td>{{ t.data }}</td><td>{{ t.acao }}{% if t.acao=='incluir' %}<br>{{ t.marcacao.hora }} · {{ rotulos[t.marcacao.tipo] }}{% elif t.acao=='desconsiderar' %}<br>ID {{ t.alvo }}{% else %}<br>{{ t.classificacao }}{% endif %}</td><td>{{ t.motivo }}</td><td>{{ t.responsavel }}<br>{{ t.registrado_em }}</td></tr>{% else %}<tr><td colspan="4">Nenhum tratamento registrado.</td></tr>{% endfor %}</tbody></table></div></section>
-<section class="panel"><h2>Conferências salvas</h2><p class="help">Retratos das apurações anteriores. Consulte o período acima para calcular o resultado atual.</p><div class="table-wrap"><table><thead><tr><th>Dia</th><th>Apuração salva</th><th>Ocorrências salvas</th><th>Responsável / registro</th></tr></thead><tbody>{% for o in funcionario.get('ocorrencias',[])|reverse %}<tr><td>{{ o.data }}<br>{{ o.classificacao }}</td><td>Realizado {{ formatar_minutos(o.trabalhado_min) }}<br>Extra {{ formatar_minutos(o.extra_min) }} / débito {{ formatar_minutos(o.debito_min) }}</td><td>{% for aviso in o.ocorrencias %}<p>{{ aviso }}</p>{% else %}Sem ocorrências{% endfor %}</td><td>{{ o.responsavel }}<br>{{ o.registrado_em }}</td></tr>{% else %}<tr><td colspan="4">Nenhuma conferência salva. O administrador pode salvar o período acima.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="panel"><h2>Conferências salvas</h2><p class="help">Retratos das apurações anteriores. Consulte o período acima para calcular o resultado atual.</p><div class="table-wrap"><table><thead><tr><th>Dia</th><th>Apuração salva</th><th>Ocorrências salvas</th><th>Responsável / registro</th></tr></thead><tbody>{% for o in funcionario.get('ocorrencias',[])|reverse %}<tr><td>{{ o.data }}<br>{{ o.classificacao }}</td><td>Realizado {{ formatar_minutos(o.trabalhado_min, separador=':') }}<br>Extra {{ formatar_minutos(o.extra_min, separador=':') }} / débito {{ formatar_minutos(o.debito_min, separador=':') }}</td><td>{% for aviso in o.ocorrencias %}<p>{{ aviso|horario_do_aviso }}</p>{% else %}Sem ocorrências{% endfor %}</td><td>{{ o.responsavel }}<br>{{ o.registrado_em }}</td></tr>{% else %}<tr><td colspan="4">Nenhuma conferência salva. O administrador pode salvar o período acima.</td></tr>{% endfor %}</tbody></table></div></section>

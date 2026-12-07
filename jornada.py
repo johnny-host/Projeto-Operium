@@ -87,7 +87,7 @@ def minutos_trabalhados(turno):
     return duracao_turno(turno["entrada"], turno["saida"]) - turno["intervalo"]
 
 
-def formatar_minutos(minutos):
+def formatar_minutos(minutos, separador="h"):
     sinal = "-" if minutos < 0 else ""
     minutos = abs(minutos)
-    return f"{sinal}{minutos // 60:02d}h{minutos % 60:02d}"
+    return f"{sinal}{minutos // 60:02d}{separador}{minutos % 60:02d}"

@@ -32,7 +32,7 @@ def campos_acao(acao):
             + [campo(chave, rotulo, 'number', valor='5') for chave, rotulo in TOLERANCIAS.items()]
             + [campo('prazo_unidade', 'Tipo de prazo de compensação', 'select',
                      [('', 'Sem prazo definido'), *UNIDADES_PRAZO.items()], obrigatorio=False),
-               campo('prazo_quantidade', 'Quantidade (para dias ou meses)', 'number', obrigatorio=False),
+               campo('prazo_quantidade', 'Quantidade para compensação (Em dias ou meses)', 'number', obrigatorio=False),
                campo('fonte','Referência / acordo')]
         )
     if acao == 8:

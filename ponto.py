@@ -218,6 +218,10 @@ def apurar_dia(funcionario, dia, regras, agora=None, tolerancia=None):
     """Apura um dia (date) comparando as marcações com a escala planejada."""
     agora = agora or datetime.now()
     todos = montar_turnos(marcacoes_efetivas(funcionario), agora)
+    return _apurar_dia(funcionario, dia, regras, agora, tolerancia, todos)
+
+
+def _apurar_dia(funcionario, dia, regras, agora, tolerancia, todos):
     turnos = [t for t in todos if t["data"] == dia]
     planejado, escala = planejar_dia(funcionario, dia)
     regra = regra_vigente(regras, escala['empresa'], escala['categoria'], dia) if escala else None
@@ -275,13 +279,16 @@ def apurar_periodo(funcionario, inicio, fim, regras, agora=None, tolerancia=None
     dia, ultimo = converter_data(inicio), converter_data(fim)
     if ultimo < dia or (ultimo - dia).days > 365:
         raise ValueError("Consulte de 1 a 366 dias.")
+    agora = agora or datetime.now()
+    turnos = montar_turnos(marcacoes_efetivas(funcionario), agora)
     dias = []
     while dia <= ultimo:
-        dias.append(apurar_dia(funcionario, dia, regras, agora, tolerancia))
+        dias.append(_apurar_dia(funcionario, dia, regras, agora, tolerancia, turnos))
         dia += timedelta(days=1)
     apurados = [d for d in dias if d["diferenca_min"] is not None]
     return {
         "dias": dias,
+        "dias_trabalhados": sum(d["trabalhado_min"] > 0 for d in dias),
         "trabalhado_min": sum(d["trabalhado_min"] for d in dias),
         "previsto_min": sum(d["previsto_min"] for d in apurados),
         "extra_min": sum(d["extra_min"] for d in dias),

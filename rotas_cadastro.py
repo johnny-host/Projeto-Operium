@@ -5,8 +5,9 @@ from administrador import buscar_admin
 from funcionarios import buscar_funcionario, cpf_ja_cadastrado
 from jornada_alertas import alerta_contrato, registrar_alerta_contrato
 from senhas import verificar_senha
+from tentativas_login import tentar_login
 from validacoes import validar_nome
-from web_acesso import exigir_admin, exigir_login, pessoa_autorizada, salvar
+from web_acesso import exigir_admin, exigir_login, pessoa_autorizada, salvar, versao_da_senha
 from web_formularios import data_formulario, editar_campo, ler_funcionario, nova_senha
 
 
@@ -34,13 +35,19 @@ def registrar_rotas_cadastro(app):
                 conta = None
             chave = 'id'
 
-        if not conta or not conta.get('senha') or not verificar_senha(senha, conta['senha']):
+        credencial = conta.get('senha') if conta else None
+        autenticado, espera = tentar_login(app.config['BANCO'], perfil, identificador, senha, credencial)
+        if espera:
+            flash('Muitas tentativas incorretas. Aguarde alguns minutos e tente novamente.', 'erro')
+            return render_template('login.html'), 429, {'Retry-After': str(espera)}
+        if not autenticado:
             flash('Credenciais inválidas ou conta inativa.', 'erro')
             return render_template('login.html')
 
         session.clear()
         session['perfil'] = perfil
         session['identificador'] = conta[chave]
+        session['versao_senha'] = versao_da_senha(credencial)
         return redirect(url_for('inicio'))
 
     @app.route('/configurar', methods=['GET', 'POST'])
@@ -155,6 +162,10 @@ def registrar_rotas_cadastro(app):
                         raise ValueError('Senha atual incorreta.')
                 pessoa['senha'] = nova_senha(request.form)
                 salvar()
+                if g.perfil == 'funcionario':
+                    session.clear()
+                    flash('Senha atualizada. Entre novamente.', 'sucesso')
+                    return redirect(url_for('login'))
                 flash('Senha atualizada.', 'sucesso')
                 return redirect(url_for('detalhe', identificador=identificador))
             except ValueError as erro:

@@ -1,4 +1,5 @@
 {% extends 'base.html' %}{% block conteudo %}<span class="eyebrow">GESTÃO / OPÇÃO {{ acao }}</span><h1>{{ titulo }}</h1>
+{% set exemplo_prazo = 'Ex: Meses de calendário; 2 (Meses)' %}
 {% if acao==11 %}
 <p class="muted">Parâmetros por Empresa, Função na Empresa e vigência.</p>
 {% for regra in g.dados.regras %}
@@ -25,8 +26,9 @@
             {% for unidade, rotulo in unidades_prazo.items() %}<option value="{{ unidade }}">{{ rotulo }}</option>{% endfor %}
           </select>
         </label>
-        <label>Quantidade (para dias ou meses)
+        <label>Quantidade para compensação (Em dias ou meses)
           <input type="number" name="prazo_quantidade" min="1" step="1">
+          <small class="help">{{ exemplo_prazo }}</small>
         </label>
       </div>
       <button class="button secondary">Definir prazo</button>
@@ -41,7 +43,7 @@
 {% if acao==8 %}<p class="help">Selecione o funcionário e preencha a escala abaixo. Entrada, saída e intervalo usam horas e minutos (HH:MM). Use a mesma Empresa e Função na Empresa cadastradas nas regras.</p>{% elif acao==10 %}<p class="help">Informe os parâmetros do acordo aplicável. Preencha o prazo de compensação se a regra adotar banco de horas.</p>{% elif acao==14 %}<p class="help">Lançamento do turno completo, separado das marcações de ponto. Saída menor que entrada significa o dia seguinte.</p>{% elif acao==16 %}<p class="help">Adiciona uma marcação com motivo. Não edita/exclui marcações existentes. No turno noturno, informe a data real de cada evento.</p>{% endif %}
 <form method="post" class="panel" {% if acao==8 %}data-escala="sim"{% endif %}>{{ csrf() }}
 {% if precisa_pessoa %}<label>Funcionário<select name="funcionario" required><option value="">Selecione pelo ID</option>{% for f in g.dados.funcionarios %}<option data-jornada="{{ f.contrato.jornada }}" value="{{ f.id }}" {% if request.form.get('funcionario',request.args.get('funcionario',''))==f.id|string %}selected{% endif %}>#{{ f.id }} — {{ f.nome }} ({{ f.status }}) · {{ f.contrato.jornada }}</option>{% endfor %}</select></label>{% endif %}
-{% if acao==8 %}{% include 'escala_formulario.html' %}{% else %}<div class="form-grid">{% for campo in campos %}<label {% if acao==8 and campo.nome in ('entrada','saida','intervalo') %}data-grupo="plantao"{% elif acao==8 and campo.nome[-1:] in ('0','1','2','3','4','5','6') %}data-grupo="semanal"{% endif %}>{{ campo.rotulo }}{% if campo.tipo=='select' %}<select name="{{ campo.nome }}" {% if campo.obrigatorio %}required{% endif %}>{% for valor,rotulo in campo.opcoes %}<option value="{{ valor }}" {% if request.form.get(campo.nome,campo.valor)==valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select>{% else %}<input type="{{ campo.tipo }}" name="{{ campo.nome }}" {% if campo.tipo!='password' %}value="{{ request.form.get(campo.nome,campo.valor) }}"{% endif %} {% if campo.nome=='prazo_quantidade' %}step="1" min="1"{% elif campo.tipo=='number' %}step="any" min="0"{% endif %} {% if campo.obrigatorio %}required{% endif %}>{% endif %}{% if campo.nome == "dsr_minimo" %}<small class="help">De acordo com a escala</small>{% endif %}</label>{% endfor %}</div>
+{% if acao==8 %}{% include 'escala_formulario.html' %}{% else %}<div class="form-grid">{% for campo in campos %}<label {% if acao==8 and campo.nome in ('entrada','saida','intervalo') %}data-grupo="plantao"{% elif acao==8 and campo.nome[-1:] in ('0','1','2','3','4','5','6') %}data-grupo="semanal"{% endif %}>{{ campo.rotulo }}{% if campo.tipo=='select' %}<select name="{{ campo.nome }}" {% if campo.obrigatorio %}required{% endif %}>{% for valor,rotulo in campo.opcoes %}<option value="{{ valor }}" {% if request.form.get(campo.nome,campo.valor)==valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select>{% else %}<input type="{{ campo.tipo }}" name="{{ campo.nome }}" {% if campo.tipo!='password' %}value="{{ request.form.get(campo.nome,campo.valor) }}"{% endif %} {% if campo.nome=='prazo_quantidade' %}step="1" min="1"{% elif campo.tipo=='number' %}step="any" min="0"{% endif %} {% if campo.obrigatorio %}required{% endif %}>{% endif %}{% if campo.nome == "dsr_minimo" %}<small class="help">De acordo com a escala</small>{% elif campo.nome == "prazo_quantidade" %}<small class="help">{{ exemplo_prazo }}</small>{% endif %}</label>{% endfor %}</div>
 {% endif %}
 {% if acao == 10 %}
 <div data-configuracao-divisor>
